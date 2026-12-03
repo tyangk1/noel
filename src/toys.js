@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {tipSelector} from './tree.js';
 import {group,mesh,box,cyl,lathe,ring,cord,matte,gold,wood,tau,batch} from './craft.js';
 import {createBauble,createCandyCane,createGingerbread,createStar} from './ornaments.js';
 import {cap,bow} from './accessories.js';
@@ -40,7 +41,12 @@ export function firSurface(){
     }
     return radius;
   }
-  pineShell={geometry,radiusAt,tip:skirtPoint(3,true,0,0)[1]};
+  const tips=[];
+  for(let k=0;k<4;k++)for(const cap of [false,true])for(let i=0;i<48;i++){
+    const a=i*tau/48;
+    for(const j of [0,2]){const [r,y]=skirtPoint(k,cap,j,a);tips.push(new T.Vector3(r*Math.cos(a),y,r*Math.sin(a)));}
+  }
+  pineShell={geometry,radiusAt,needleTip:tipSelector(tips,(y,a)=>radiusAt(y,Math.PI/2-a)),tip:skirtPoint(3,true,0,0)[1]};
   return pineShell;
 }
 export function fir(p,h=1,far=false){
@@ -200,7 +206,9 @@ function collectible(kind,m,colour){
   const bounds=new T.Box3().setFromObject(part),span=bounds.getSize(new T.Vector3());
   const scale=.40/Math.max(span.x,span.y,span.z);
   part.scale.setScalar(scale);part.position.copy(bounds.getCenter(new T.Vector3())).multiplyScalar(-scale);
-  ring(g,gold,0,span.y*scale/2+.025,0,.031,.007);
+  if(kind==='blueJay'||kind==='winterRobin'){
+    g.userData.perch=new T.Vector3(0,-.14+.02*.76,0).multiplyScalar(scale).add(part.position);
+  }else ring(g,gold,0,span.y*scale/2+.025,0,.031,.007);
   return g;
 }
 export function toy(kind,colour=0,bits=0){

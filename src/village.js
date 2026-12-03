@@ -27,7 +27,8 @@ export function village(scene){
     });
     const pine=firSurface(),h=modelHeight;
     return surface(id,'tree',root,pine.geometry,[0,0,0],[h,h,h],{
-      tip:h*pine.tip,base:h*.13,radius:.30*h,radiusAt:(y,a)=>h*pine.radiusAt(y/h,a),
+      tip:h*pine.tip,base:h*.13,radius:.30*h,radiusAt:(y,a)=>h*pine.radiusAt(y/h,Math.PI/2-a),
+      needleTip:(p,d,ratio,drop)=>pine.needleTip(p.multiplyScalar(1/h),d/h,ratio,drop/h).multiplyScalar(h),
     });
   }
   const halos=group(world),glowMap=texture(96,96,c=>{

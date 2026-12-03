@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {lettering} from './celebration.js';
 import {shareCode} from './state.js';
-import {icon} from './icons.js';
 
 function frame(c,w,h){
   const inset=w*.038,edge=w*.052;
@@ -14,16 +13,13 @@ function frame(c,w,h){
     c.restore();
   }c.restore();
 }
-export function sharing(app,button,parent){
+export function sharing(app,button){
   let story=true,shotUrl=null;
-  const sheet=document.createElement('div');sheet.id='photo-sheet';sheet.hidden=true;parent.after(sheet);
-  const square=button(sheet,'square',()=>format(false)),portrait=button(sheet,'story',()=>format(true)),shutter=button(sheet,'shutter',capture,'camera');
-  function format(value){story=value;square.setAttribute('aria-pressed',!story);portrait.setAttribute('aria-pressed',story);}
-  format(true);
   const overlay=document.createElement('div');overlay.id='photo-overlay';overlay.hidden=true;document.querySelector('main').append(overlay);
   const img=new Image();img.alt='Merry Christmas!';overlay.append(img);
   const close=()=>{overlay.hidden=true;img.removeAttribute('src');if(shotUrl)URL.revokeObjectURL(shotUrl);shotUrl=null;};
-  button(overlay,'close-photo',close,'close');
+  button(overlay,'close-photo',close,'close','Đóng');
+  const download=document.createElement('a');download.textContent='Lưu ảnh';download.download='Merry Christmas.png';overlay.append(download);
   function photo(){
     const {renderer,camera,scene}=app,w=1080,h=story?1920:1080;
     const out=document.createElement('canvas');out.width=w;out.height=h;const c=out.getContext('2d');
@@ -41,9 +37,9 @@ export function sharing(app,button,parent){
     const shade=c.createLinearGradient(0,0,0,h*.34);shade.addColorStop(0,'rgba(11,25,39,.55)');shade.addColorStop(1,'rgba(11,25,39,0)');c.fillStyle=shade;c.fillRect(0,0,w,h*.34);
     frame(c,w,h);lettering(c,w*.5,h*(story?.18:.16),w*.77);return out;
   }
-  function fallback(file){close();shotUrl=URL.createObjectURL(file);img.src=shotUrl;overlay.hidden=false;}
+  function fallback(file){close();shotUrl=URL.createObjectURL(file);img.src=download.href=shotUrl;overlay.hidden=false;}
   async function capture(){
-    sheet.hidden=true;app.music.reaction('shutter');
+    app.music.reaction('shutter');
     const flash=document.createElement('div');flash.className='shutter-flash';document.body.append(flash);
     flash.animate([{opacity:.9},{opacity:0}],{duration:290}).onfinish=()=>flash.remove();
     // Encode synchronously to retain the shutter tap's transient activation on Safari.
@@ -53,14 +49,18 @@ export function sharing(app,button,parent){
     catch(e){if(e.name==='AbortError')return;}
     fallback(file);
   }
-  const camera=button(parent,'camera',()=>{sheet.hidden=!sheet.hidden;});
-  camera.setAttribute('aria-label','Photo formats');
-  const share=button(parent,'share',async()=>{
-    const url=location.origin+location.pathname+'#t='+shareCode();
-    try{if(navigator.share){await navigator.share({url});return;}}catch(e){if(e.name==='AbortError')return;}
-    let copied=false;try{await navigator.clipboard.writeText(url);copied=true;}catch{
-      const input=document.createElement('textarea');input.value=url;input.style.cssText='position:fixed;opacity:0';document.body.append(input);input.select();copied=document.execCommand('copy');input.remove();}
-    if(copied){share.innerHTML=icon('confirm');share.animate([{transform:'scale(.85)'},{transform:'scale(1.09)'},{transform:'scale(1)'}],350);setTimeout(()=>share.innerHTML=icon('share'),1500);}
-  });
-  return {dismiss(){sheet.hidden=true;close();}};
+  function controls(sheet,play){
+    for(const [format,label] of [['square','Lưu ảnh vuông'],['story','Lưu ảnh story']])
+      button(sheet,format,()=>{story=format==='story';capture();},format,label);
+    const share=button(sheet,'send-link',async()=>{
+      const url=location.origin+location.pathname+'#t='+shareCode();
+      try{if(navigator.share){await navigator.share({url});return;}}catch(e){if(e.name==='AbortError')return;}
+      let copied=false;try{await navigator.clipboard.writeText(url);copied=true;}catch{
+        const input=document.createElement('textarea');input.value=url;input.style.cssText='position:fixed;opacity:0';document.body.append(input);input.select();copied=document.execCommand('copy');input.remove();}
+      if(copied){share.lastElementChild.textContent='Đã sao chép';}
+      else{const input=document.createElement('input');input.readOnly=true;input.value=url;input.setAttribute('aria-label','Link chia sẻ');sheet.append(input);input.select();}
+    },'share','Gửi link');
+    button(sheet,'play',play,'play','Nghe lại bài hát');
+  }
+  return {controls,dismiss:close};
 }

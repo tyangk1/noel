@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {pitch} from './music.js';
 import {family} from './catalog.js';
-import {getPlacedTreeItems,setNight,viewing} from './state.js';
+import {getPlacedTreeItems,setNight} from './state.js';
 import {celebrationEffects,treeLights} from './celebration.js';
 
 import {sizes,plinthRadius} from './scale.js';
@@ -12,8 +12,7 @@ export function performanceFor(app){
   const effects=celebrationEffects(scene,globe.starMap);
   const ribbon=treeLights(scene,globe.starMap);
   const speed=new URLSearchParams(location.search).has('debug')?2.8:1;
-  let score=null,finale=null,time=0,completed=false,earned=false,stormQueue=[],stormAge=0;
-  if(!viewing){try{earned=localStorage.getItem('noel-finale-unlocked')==='1';}catch{}}
+  let score=null,finale=null,time=0,completed=false,stormQueue=[],stormAge=0;
   const square='square-fir';
   function sing(item,volume=1,delay=0){
     const surface=village.surfaces.get(item.parent);
@@ -31,9 +30,9 @@ export function performanceFor(app){
       if(distance<best&&distance<(s.id===square?4.2:2.3)){best=distance;nearest=s.id;}
     }return nearest;
   }
-  function eligible(){if(earned)return true;
-    const items=getPlacedTreeItems(square);earned=items.some(o=>family(o.kind)==='toppers')&&items.filter(o=>family(o.kind)!=='toppers').length>=8;
-    if(earned&&!viewing){try{localStorage.setItem('noel-finale-unlocked','1');}catch{}}return earned;
+  function eligible(){
+    const items=getPlacedTreeItems(square);
+    return items.some(o=>family(o.kind)==='toppers')&&items.filter(o=>family(o.kind)!=='toppers').length>=8;
   }
   function play(id,limit=Infinity){
     const items=getPlacedTreeItems(id).slice();if(!items.length){score=null;return;}

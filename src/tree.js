@@ -10,7 +10,8 @@ function needleShell(vertices) {
   const rows=34,sectors=48,base=.65,grid=new Float32Array((rows+1)*sectors);
   const tips=new Array(grid.length);
   const index=(row,sector)=>row*sectors+(sector+sectors)%sectors;
-  for(let i=0;i<vertices.length;i+=3){
+  // Each needle has four vertices. Only the fourth is its free endpoint.
+  for(let i=9;i<vertices.length;i+=12){
     const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
     const row=Math.round((y-base)/(tip-base)*rows);
     if(row<0||row>=rows)continue;
@@ -39,17 +40,31 @@ function needleShell(vertices) {
     const at=r=>T.MathUtils.lerp(radii[index(r,col)],radii[index(r,col+1)],j-col);
     return T.MathUtils.lerp(at(lo),at(hi),row-lo);
   }
-  function needleTip(p){
-    const row=Math.round((p.y-base)/(tip-base)*rows);
-    const col=Math.round(Math.atan2(p.x,p.z)*sectors/tau);
-    let closest=null,distance=Infinity;
-    for(let dy=-1;dy<=1;dy++)for(let da=-1;da<=1;da++){
-      const b=tips[index(T.MathUtils.clamp(row+dy,0,rows),col+da)];
-      if(b){const d=p.distanceToSquared(b);if(d<distance){closest=b;distance=d;}}
-    }
-    return closest?p.copy(closest):p;
-  }
+  const needleTip=tipSelector(tips.filter(Boolean),radiusAt);
   return {geometry,base,radiusAt,needleTip,maxRadius:Math.max(...radii)};
+}
+// Store the shell depth once. The query uses the current ornament diameter
+// and the tree's vertical / radial scales, including the slim tree style.
+export function tipSelector(points,radiusAt){
+  const tips=points.map(p=>{const angle=Math.atan2(p.x,p.z),radius=Math.hypot(p.x,p.z);
+    return {p,angle,radius,depth:radiusAt(p.y,angle)-radius};});
+  const highest=Math.max(...tips.map(t=>t.p.y));
+  return (aim,diameter,verticalScale,drop)=>{
+    const minY=Math.min(aim.y,highest),targetY=Math.min(highest,aim.y+drop);
+    let best=null,score=Infinity;
+    for(const {p,depth,angle,radius} of tips){
+      if(depth>diameter*.6||p.y<minY)continue;
+      const distance=(p.x-aim.x)**2+(p.z-aim.z)**2+((p.y-targetY)*verticalScale)**2;
+      if(distance>=score)continue;
+      if(drop>0&&radiusAt(p.y-drop,angle)-radius>diameter*.5)continue;
+      best=p;score=distance;
+    }
+    // A hit on the very last shoot can be higher than every exposed endpoint.
+    if(!best)for(const tip of tips){
+      if(tip.depth<=diameter*.6&&(!best||tip.p.y>best.y))best=tip.p;
+    }
+    return aim.copy(best);
+  };
 }
 const active = { root: null, sockets: [] };
 export function getAttachPoints() {

@@ -6,16 +6,21 @@ import {sharing} from './sharing.js';
 import {viewing,getPlacedTreeItems,state,setNight,undo,redo,clear,canUndo,canRedo,onChange} from './state.js';
 
 import {found,available,treasures,season} from './discoveries.js';
-import {guidance} from './guide.js';
+import {guidance,hand} from './guide.js';
 
+const kindNames={bauble:'Quả châu',onion:'Củ hành',drop:'Giọt lệ',glitter:'Ánh kim',matte:'Châu lì',cane:'Kẹo gậy',cookie:'Bánh gừng',bird:'Chim',cone:'Quả thông',flake:'Hoa tuyết',bell:'Chuông',hat:'Mũ',icicle:'Băng',parcel:'Gói quà',warm:'Đèn ấm',rainbow:'Cầu vồng',twinkle:'Lấp lánh',chase:'Đuổi sáng',tinsel:'Kim tuyến',beads:'Chuỗi hạt',holly:'Lá nhựa ruồi',goldStar:'Sao vàng',silverStar:'Sao bạc',snowStar:'Sao tuyết',powder:'Rắc tuyết',eraser:'Tẩy tuyết',paint:'Tô màu',snowman:'Người tuyết',gifts:'Hộp quà',lamp:'Đèn phố',bench:'Ghế dài',sled:'Xe trượt',deer:'Tuần lộc',pine:'Cây thông',
+  snowmanS:'Người tuyết bé',snowmanL:'Người tuyết lớn',giftLarge:'Quà lớn',bakery:'Tiệm bánh',arch:'Cổng',lantern:'Đèn lồng',wreath:'Vòng lá',stocking:'Tất',candles:'Nến',mail:'Hòm thư',skates:'Giày trượt',
+  crystalDeer:'Hươu pha lê',glassSanta:'Ông Noel',snowGlobe:'Cầu tuyết',goldCone:'Thông vàng',aurora:'Cực quang',
+  ribbon:'Ruy băng',soldier:'Lính chì',cocoa:'Ca cao',mitten:'Găng tay',starCookie:'Bánh sao',hollySprig:'Nhành lá',miniLantern:'Đèn nhỏ',train:'Tàu hoả',rocker:'Ngựa gỗ',snowFairy:'Tiên tuyết',peppermint:'Kẹo bạc hà',blueJay:'Chim xanh',gingerHouse:'Nhà bánh',silverBell:'Chuông bạc',velvetBow:'Nơ nhung',candleCup:'Cốc nến',stripedMitten:'Găng sọc',nightTrain:'Tàu đêm',icedStar:'Sao phủ tuyết',pearlDrop:'Ngọc trai',winterRobin:'Chim cổ đỏ',brassBell:'Chuông đồng',plumSoldier:'Lính áo tím',mistletoe:'Tầm gửi',wishStar:'Sao ước'};
 export function interfaceFor(app){
   const {editor,nav,camera,village,globe}=app,by=id=>document.getElementById(id),canvas=by('world');
-  let category=null,kind=null,colour=0,entered=false,selected=null,confirming=false;
+  let category=null,kind=null,colour=0,entered=false,selected=null;
   const show=app.performance,music=app.music;
   let lastShake=0,motionRequested=false,viewerTouched=false,unlockTap=false;
   const now=()=>performance.now();
-  function button(parent,name,fn,art=name){
+  function button(parent,name,fn,art=name,label){
     const b=document.createElement('button');b.type='button';b.dataset.action=name;b.setAttribute('aria-label',name);if(art)b.innerHTML=icon(art);
+    if(label){const span=document.createElement('span');span.textContent=label;b.append(span);b.setAttribute('aria-label',label);}
     if(fn)b.addEventListener('click',fn);parent.append(b);return b;
   }
   const tone=(hz=520)=>music.note(Math.round(69+12*Math.log2(hz/440)),'parcel',0,.35);
@@ -30,30 +35,22 @@ export function interfaceFor(app){
   document.addEventListener('keydown',unlock,{capture:true,once:true});
   window.addEventListener('devicemotion',e=>{const a=e.acceleration||e.accelerationIncludingGravity;
     if(a&&Math.hypot(a.x||0,a.y||0,a.z||0)>17&&now()-lastShake>1100){lastShake=now();if(!show.active&&!viewing)show.storm();}});
-  by('top').querySelector('b').innerHTML=icon('enter');
-  const sound=button(by('soundbox'),'sound',()=>{unlock();const muted=music.toggleMute();sound.innerHTML=icon(muted?'mute':'sound');if(!muted)tone();});
-  by('top').addEventListener('click',()=>{if(!entered)enter();},true);
-  const day=button(by('viewbox'),'day-night',()=>setNight(!state.night),'sun');
-  const home=button(by('viewbox'),'home',()=>{closeMenu();setCategory(null);app.home();});home.hidden=true;
-  const entry=button(by('entry'),'enter',()=>enter(nav.mode==='entering'),'enter');
+  const back=button(by('history'),'undo',undo,'undo','Hoàn tác');
+  button(by('history'),'home',()=>{setCategory(null);app.home();},'home','Về toàn cảnh');
+  const entry=button(by('entry'),'enter',()=>enter(nav.mode==='entering'),'enter','Vào làng');
   function enter(skip=false){
     if(!entered){entered=true;if(!viewing){unlock();requestMotion();tone(523);}}
-    nav.enter(skip);entry.innerHTML=icon('skip');
+    nav.enter(skip);entry.lastElementChild.textContent='Bỏ qua';entry.setAttribute('aria-label','Bỏ qua');
     if(skip)inside();
   }
-  function inside(){if(viewing&&!show.active&&!show.completed)show.start();by('entry').hidden=true;by('tools').hidden=false;by('history').hidden=false;home.hidden=false;document.body.classList.add('inside');if(!viewing)guide(true);}
-  by('history').hidden=true;
-  const back=button(by('history'),'undo',undo),forward=button(by('history'),'redo',redo);
-  const trash=button(by('history'),'clear',()=>{
-    if(confirming){clear();confirming=false;closeMenu();}else{confirming=true;setTimeout(()=>{confirming=false;history();},3000);}
-    history();
-  },'delete');
-  function history(){back.disabled=!canUndo();forward.disabled=!canRedo();trash.hidden=!(state.items.length||state.strokes.length||Object.keys(state.paint).length||Object.keys(state.looks).length);
-    trash.innerHTML=icon(confirming?'confirm':'delete');day.innerHTML=icon(state.night?'sun':'moon');}
-  onChange(history);history();
+  function inside(){
+    if(viewing&&!show.active&&!show.completed)show.start();
+    by('entry').hidden=true;by('tools').hidden=by('top').hidden=viewing;
+    document.body.classList.add('inside');
+  }
   const panel=document.createElement('aside');panel.id='choice-panel';panel.hidden=true;by('tools').before(panel);
   let panelRefresh=null,panelGeneration=0;
-  function closePanel(){panelGeneration++;panel.hidden=true;panel.replaceChildren();panelRefresh=null;}
+  function closePanel(){more.setAttribute('aria-expanded','false');panelGeneration++;panel.hidden=true;panel.replaceChildren();panelRefresh=null;}
   function closeMenu(){selected=null;by('menu').hidden=true;closePanel();}
   function pointOnScreen(point){const p=point.clone().project(camera);return {x:(p.x*.5+.5)*canvas.clientWidth,y:(.5-p.y*.5)*canvas.clientHeight};}
   function menuPoint(id){
@@ -69,12 +66,13 @@ export function interfaceFor(app){
   }
   function openPanel(mode){
     closeMenu();panel.hidden=false;panel.dataset.mode=mode;
-    button(panel,'close-panel',closePanel,'close');
+    button(panel,'close-panel',closePanel,'close').setAttribute('aria-label','Đóng');
     return panelGeneration;
   }
   async function customize(id,type){
     setCategory(null);const generation=openPanel('fitting');
     if(typeof id==='number'||type!=='tree')app.focusOn(id);
+    heading(type==='tree'?'Kiểu cây':'Trang phục');
     const {choices}=await import('./choices.js');
     if(generation!==panelGeneration)return;
     panelRefresh=choices(panel,button,typeof id==='number'?'@'+id:id,type);
@@ -84,21 +82,20 @@ export function interfaceFor(app){
     const type=targetType(id),actions=typeof id==='number'?['colour','size','rotate','duplicate','delete']:[];
     const choice=type==='tree'?'tree-style':'wardrobe';
     if(type)actions.unshift(choice);
+    const labels={colour:'Màu',size:'To/nhỏ',rotate:'Xoay',duplicate:'Nhân đôi',delete:'Xoá','tree-style':'Kiểu cây',wardrobe:'Trang phục'};
     actions.forEach((action,i)=>{const a=(i/actions.length)*Math.PI*2-Math.PI/2,b=button(el,action,()=>{
       if(action===choice){customize(id,type);return;}
       editor.action(id,action);tone(440+i*70);if(action==='delete')closeMenu();
-    });b.style.setProperty('--x',Math.cos(a)*58+'px');b.style.setProperty('--y',Math.sin(a)*58+'px');});alignMenu();
+    },action,labels[action]);b.style.setProperty('--x',Math.cos(a)*66+'px');b.style.setProperty('--y',Math.sin(a)*66+'px');});alignMenu();
   }
   function alignMenu(){
     if(selected==null)return;const p=menuPoint(selected);if(!p){closeMenu();return;}
-    const xy=pointOnScreen(p),el=by('menu');el.style.left=T.MathUtils.clamp(xy.x,83,canvas.clientWidth-83)+'px';el.style.top=T.MathUtils.clamp(xy.y,150,canvas.clientHeight-130)+'px';
+    const xy=pointOnScreen(p),el=by('menu');el.style.left=T.MathUtils.clamp(xy.x,98,canvas.clientWidth-98)+'px';el.style.top=T.MathUtils.clamp(xy.y,155,by('drawer').hidden?canvas.clientHeight-175:by('drawer').getBoundingClientRect().top-95)+'px';
   }
-  const actions=by('actions'),player=button(actions,'play',()=>{closeMenu();setCategory(null);show.play(show.tree());});
-  const gift=button(actions,'finale',()=>{closeMenu();setCategory(null);photos.dismiss();show.start();},'props');
-  const photos=sharing(app,button,actions);
-  const carol=button(by('soundbox'),'carol',()=>carol.setAttribute('aria-pressed',music.toggleCarol()));
-  const skip=button(by('end-controls'),'skip-finale',()=>show.skip(),'skip');
-  const own=button(by('end-controls'),'own',()=>{historyReplace();location.reload();},'paint');
+  const photos=sharing(app,button);
+  const gift=button(by('actions'),'finale',()=>{setCategory(null);photos.dismiss();show.start();},null,'🎁 Xem điều kỳ diệu');
+  const skip=button(by('end-controls'),'skip-finale',()=>show.skip(),'skip','Bỏ qua');
+  const own=button(by('end-controls'),'own',()=>{historyReplace();location.reload();},'paint','Tạo cây của bạn');
   function historyReplace(){window.history.replaceState(null,'',location.pathname+location.search);}
   own.hidden=true;skip.hidden=true;
   function collect(k){
@@ -110,18 +107,48 @@ export function interfaceFor(app){
   const guide=guidance({setCategory,category:()=>category,finale:gift,branch:()=>{
     const s=village.surfaces.get('square-fir');return pointOnScreen(s.anchor.localToWorld(new T.Vector3(0,s.tip*.6,.4)));
   }});
-  button(by('actions'),'discoveries',()=>{if(!panel.hidden&&panel.dataset.mode==='journal')closePanel();else progress();},'journal');
+  function heading(title){
+    const h=document.createElement('h2');h.textContent=title;panel.append(h);
+  }
   function progress(){
-    openPanel('journal');
+    openPanel('journal');heading('Quà bí mật');
     const strip=document.createElement('div');strip.className='progress-gifts';panel.append(strip);
-    function badges(){
-      strip.replaceChildren();
-      secrets.forEach((name,i)=>{const pip=document.createElement('i');pip.innerHTML=icon('props');pip.classList.toggle('found',found.has(i));pip.setAttribute('aria-label',name+(found.has(i)?' found':' hidden'));strip.append(pip);});
-    }
-    badges();button(panel,'calendar',openCalendar,'calendar');button(panel,'guide',()=>{closePanel();guide();},'help');
+    secrets.forEach((_,i)=>{const pip=document.createElement('i');pip.innerHTML=icon('props');pip.classList.toggle('found',found.has(i));strip.append(pip);});
+    const count=document.createElement('p');count.textContent='Đã tìm thấy '+secrets.filter((_,i)=>found.has(i)).length+' / '+secrets.length;panel.append(count);
+  }
+  function shareSheet(){
+    setCategory(null);openPanel('share');heading('Chia sẻ');
+    photos.controls(panel,()=>{const id=show.tree();closePanel();show.play(getPlacedTreeItems(id).length?id:'square-fir');});
+  }
+  let audible=true,jingle=false;
+  function moreSheet(){
+    if(!panel.hidden&&panel.dataset.mode==='more'){closePanel();return;}
+    setCategory(null);openPanel('more');heading('Thêm');more.setAttribute('aria-expanded','true');
+    const row=(id,label,fn,art=id)=>button(panel,id,fn,art,label);
+    row('snow','Tuyết',()=>setCategory('snow'));
+    row('paint','Tô màu',()=>setCategory('paint'));
+    row('tree-style','Kiểu cây',()=>{
+      const focused=show.tree(),id=focused==='indoor-fir'||focused?.startsWith('@')?focused:'square-fir';
+      app.focusOn(id);customize(id,'tree');
+    });
+    row('calendar','Lịch',openCalendar);
+    row('discoveries','Quà bí mật',progress,'journal');
+    row('guide','Hướng dẫn',()=>{closePanel();guide();},'help');
+    const carol=row('carol','Nhạc Jingle Bells',()=>{jingle=music.toggleCarol();carol.setAttribute('aria-pressed',jingle);});
+    carol.setAttribute('aria-pressed',jingle);
+    const sound=row('sound','Âm thanh',()=>{unlock();audible=!music.toggleMute();sound.setAttribute('aria-pressed',audible);if(audible)tone();});
+    sound.setAttribute('aria-pressed',audible);
+    const day=row('day-night','Ngày / Đêm',()=>setNight(!state.night),state.night?'moon':'sun');
+    row('share','Chia sẻ',shareSheet);
+    const forward=row('redo','Làm lại',redo);
+    const trash=row('clear','Xoá hết',()=>{openPanel('confirm');heading('Xoá hết trang trí?');
+      row('cancel','Giữ lại',moreSheet,'close');row('confirm-clear','Xoá hết',()=>{clear();closeMenu();},'delete');
+    },'delete');
+    panelRefresh=()=>{forward.disabled=!canRedo();trash.disabled=!(state.items.length||state.strokes.length||Object.keys(state.paint).length||Object.keys(state.looks).length);
+      day.firstElementChild.outerHTML=icon(state.night?'moon':'sun');day.setAttribute('aria-pressed',state.night);};panelRefresh();
   }
   async function openCalendar(){
-    setCategory(null);const generation=openPanel('calendar');
+    setCategory(null);const generation=openPanel('calendar');heading('Lịch');
     const {calendar}=await import('./advent.js');
     if(generation===panelGeneration)calendar(panel,button,thumb,collect);
   }
@@ -134,11 +161,28 @@ export function interfaceFor(app){
     if(!panel.hidden&&panel.dataset.mode==='calendar')openCalendar();
   };
   onChange(()=>panelRefresh?.());
-  app.onFinaleEnd=()=>{own.hidden=!viewing;};
-  app.frame=()=>{
-    if(entered&&!viewing){const focused=show.tree();player.hidden=!focused||getPlacedTreeItems(focused).length<3;player.classList.toggle('sounding',show.playing);gift.hidden=!show.eligible();}
-    skip.hidden=!show.active;if(entered&&nav.mode==='world'&&!by('entry').hidden)inside();alignMenu();};
-  const catButtons=new Map();for(const cat of Object.keys(categories))catButtons.set(cat,button(by('categories'),cat,()=>setCategory(category===cat?null:cat)));
+  app.onFinaleEnd=()=>{own.hidden=!viewing;shareSheet();};
+  app.frame=()=>{skip.hidden=!show.active;if(entered&&nav.mode==='world'&&!by('entry').hidden)inside();alignMenu();};
+  const catButtons=new Map();
+  for(const [cat,label] of Object.entries({ornaments:'Trang trí',lights:'Đèn',garlands:'Kim tuyến',toppers:'Ngôi sao',props:'Đồ vật'}))
+    catButtons.set(cat,button(by('categories'),cat,()=>setCategory(category===cat?null:cat),cat,label));
+  const more=button(by('categories'),'more',moreSheet,'more','Thêm');more.setAttribute('aria-expanded','false');
+  const hint=by('hint'),caption=hint.querySelector('span');hint.querySelector('i').innerHTML=hand;
+  let hintStage;
+  function dismissed(stage){try{return !!localStorage.getItem('noel-hint-'+stage);}catch{return false;}}
+  button(hint,'dismiss-hint',()=>{try{localStorage.setItem('noel-hint-'+hintStage,'1');}catch{}hint.hidden=true;},'close').setAttribute('aria-label','Ẩn gợi ý');
+  function status(){
+    const eligible=show.eligible();gift.hidden=!eligible;back.disabled=!canUndo();
+    hintStage=state.items.length?'progress':'empty';
+    caption.textContent=state.items.length?'Thêm ngôi sao trên đỉnh và ít nhất 8 món để mở quà':'Kéo đồ trang trí thả lên cây 🎄';
+    hint.firstElementChild.hidden=!!state.items.length;hint.hidden=eligible||dismissed(hintStage);
+  }
+  status();onChange(status);
+  document.addEventListener('pointerdown',e=>{
+    if(selected!==null&&!by('menu').contains(e.target))closeMenu();
+    else if(!panel.hidden&&!panel.contains(e.target)&&!more.contains(e.target)&&!by('photo-overlay').contains(e.target))closePanel();
+  },true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});
   function thumb(k){
     const img=document.createElement('i');img.className='toy-thumb';
     const extra=[...secrets,...advent],base=atlasKinds.includes(k),rows=base?atlasKinds:extra;
@@ -149,12 +193,14 @@ export function interfaceFor(app){
   }
   function paintTray(){
     const tray=by('tray'),sw=by('swatches');tray.replaceChildren();sw.replaceChildren();
-    for(let i=0;i<palette.length;i++){const b=button(sw,'swatch-'+i,()=>{colour=i;for(const [j,swatch] of [...sw.children].entries())swatch.setAttribute('aria-pressed',j===i);highlight();},null);b.setAttribute('aria-pressed',colour===i);const disk=document.createElement('i');disk.style.backgroundColor=palette[i];b.append(disk);}
-    if(category==='ornaments')button(tray,'auto-sprinkle',()=>editor.sprinkle(kind,colour,show.tree()||'square-fir'),'sparkle');
+    for(let i=0;i<palette.length;i++){const b=button(sw,'swatch-'+i,()=>{colour=i;for(const [j,swatch] of [...sw.children].entries())swatch.setAttribute('aria-pressed',j===i);highlight();},null);b.setAttribute('aria-pressed',colour===i);b.setAttribute('aria-label',['Đỏ','San hô','Cam','Kem','Xanh lá nhạt','Xanh thông','Xanh ngọc','Xanh lam','Tím','Hồng','Vàng','Bạc'][i]);const disk=document.createElement('i');disk.style.backgroundColor=palette[i];b.append(disk);}
+    if(category==='ornaments')button(tray,'auto-sprinkle',()=>editor.sprinkle(kind,colour,show.tree()||'square-fir'),'sparkle','Rắc nhanh');
     const day=season();
     for(const k of categories[category].filter(k=>available(k,day))){
       const b=button(tray,k,null,null);b.setAttribute('aria-pressed',k===kind);
       const img=thumb(k);b.append(img);
+      const name=kindNames[k];
+      if(name){const label=document.createElement('span');label.textContent=name;b.append(label);b.setAttribute('aria-label',name);if(label.scrollWidth>label.clientWidth)label.hidden=true;}
       if(secrets.includes(k))b.classList.add('secret-prize');
       if(atlasKinds.includes(k))b._render=()=>{img.style.backgroundPositionX=(colour*100/(palette.length-1))+'%';};
       b._render?.();
@@ -189,7 +235,7 @@ export function interfaceFor(app){
     for(const [c,b] of catButtons)b.setAttribute('aria-pressed',cat===c);by('drawer').hidden=!cat;
     if(cat){by('tray').scrollLeft=0;paintTray();}
   }
-  for(const strip of [by('categories'),by('swatches')]){
+  for(const strip of [by('swatches')]){
     let start=null,suppress=false;
     strip.addEventListener('pointerdown',e=>{start={x:e.clientX,scroll:strip.scrollLeft};suppress=false;});
     strip.addEventListener('pointermove',e=>{if(start&&Math.abs(e.clientX-start.x)>8){suppress=true;strip.setPointerCapture(e.pointerId);strip.scrollLeft=start.scroll+start.x-e.clientX;}});
@@ -203,7 +249,7 @@ export function interfaceFor(app){
   function singleTap(x,y){
     const id=editor.pick(x,y),h=editor.hit(x,y);
     if(h?.surface.type==='secret'){hiddenGifts.open(h.surface.id);return;}
-    if(kind&&h&&h.surface.item===id&&h.surface.type==='tree'&&editor.valid(kind,h)&&editor.place(kind,colour,h))return;
+    if(kind&&h&&id!=null&&h.surface.item===id&&h.surface.type==='tree'&&editor.valid(kind,h)&&editor.place(kind,colour,h))return;
     if(id!=null){show.itemTap(state.items.find(o=>o.id===id));menu(id);return;}
     closeMenu();
     if(kind==='paint'){editor.paint(h,colour);return;}

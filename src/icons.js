@@ -1,4 +1,5 @@
 const paths={
+  more:'<g fill="currentColor" stroke="none"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></g>',
   'tree-style':'<path d="m12 2 5 7h-2l5 6h-4l5 5H3l5-5H4l5-6H7z" fill="currentColor" fill-opacity=".55"/><path d="M12 20v2"/>',
   wardrobe:'<path d="M9 6a3 3 0 1 1 4 3l-1 1v2l9 6q1 2-1 2H4q-2 0-1-2l9-6"/>',
   journal:'<path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/><path d="m16 8 .8 2.1L19 11l-2.2.9L16 14l-.8-2.1L13 11l2.2-.9Z"/>',

@@ -62,7 +62,7 @@ export function createScene(canvas){
   key.shadow.bias=-.0003;key.shadow.normalBias=.023;
   const rim=new T.DirectionalLight(0xa5d7ff,1.52);rim.position.set(-9,9,-8);
   scene.add(sky,key,key.target,rim);
-  const world=village(scene),globe=makeGlobe(scene),nav=navigation(camera);
+  const world=village(scene),globe=makeGlobe(scene),nav=navigation(camera,world.surfaces);
   const finish=software?softwareFinish(reflection.texture):null;
   finish?.(scene);
   if(software)scene.add(new T.AmbientLight(0xffe6d1,.72));
@@ -121,7 +121,7 @@ export function createScene(canvas){
       gl.deleteSync(fence);fence=null;
     }
     const elapsed=last?(ms-last)/1000:0;last=ms;const dt=Math.min(elapsed,.16);time+=dt;
-    nav.update(dt);const nearPlane=Math.max(.024,Math.min(2,nav.distance*.023));if(Math.abs(camera.near-nearPlane)>.004){camera.near=nearPlane;camera.updateProjectionMatrix();}const near=nav.focus.distanceTo(world.cottagePoint);
+    nav.update(dt);const nearPlane=T.MathUtils.clamp(nav.distance*.006,.035,.45);if(Math.abs(camera.near-nearPlane)>.004){camera.near=nearPlane;camera.updateProjectionMatrix();}const near=nav.focus.distanceTo(world.cottagePoint);
     const approach=nav.destination.distanceTo(world.cottagePoint);
     if(nav.mode==='world'&&approach<2.2&&nav.targetDistance<22)world.open(true);
     else if(approach>4.6||nav.targetDistance>nav.overview*.86)world.open(false);
