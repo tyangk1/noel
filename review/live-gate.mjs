@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const out = process.argv[2];
+const b = await chromium.launch({ headless: false, args: ['--use-angle=d3d11','--ignore-gpu-blocklist','--window-size=420,900'] });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+const p = await ctx.newPage();
+const errs = []; p.on('console', m => { if (m.type()==='error' || /shader|WebGL/i.test(m.text())) errs.push(m.type()+': '+m.text().slice(0,300)); }); p.on('pageerror', e => errs.push('pageerror: '+e.message));
+await p.goto('https://noel.yan.io.vn/'); await p.waitForTimeout(5000);
+const gpu = await p.evaluate(() => { const c=document.createElement('canvas').getContext('webgl2'); const d=c.getExtension('WEBGL_debug_renderer_info'); return d?c.getParameter(d.UNMASKED_RENDERER_WEBGL):'n/a'; });
+console.log('GPU:', gpu);
+await p.touchscreen.tap(195, 718); await p.waitForTimeout(6000);
+await p.touchscreen.tap(195, 420); await p.waitForTimeout(1500);
+await p.screenshot({ path: out+'/hw-1.png' });
+console.log(errs.join('\n') || 'no errors');
+await b.close();

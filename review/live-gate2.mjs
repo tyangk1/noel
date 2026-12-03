@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+const out = process.argv[2];
+const b = await chromium.launch({ headless: false, args: ['--use-angle=d3d11','--ignore-gpu-blocklist'] });
+const p = await (await b.newContext({ viewport:{width:390,height:844}, hasTouch:true, isMobile:true, deviceScaleFactor:2 })).newPage();
+const errs=[]; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
+const t0=Date.now(); await p.goto('https://noel.yan.io.vn/'); await p.waitForTimeout(8000); console.log('loaded+8s');
+await p.screenshot({ path: out+'/L-0.png' });
+await p.touchscreen.tap(195, 718); await p.waitForTimeout(8000);
+await p.screenshot({ path: out+'/L-1.png' });
+console.log(errs.length?errs:'no errors');
+await b.close();
