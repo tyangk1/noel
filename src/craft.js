@@ -63,7 +63,7 @@ export function mesh(parent, geometry, material, x=0,y=0,z=0) {
   return m;
 }
 const ball = new T.SphereGeometry(1,28,18);
-export function oval(p,m,x,y,z,a,b,d) {
+export function oval(p,m,x,y,z,a,b=a,d=a) {
   const o=mesh(p,ball,m,x,y,z); o.scale.set(a,b,d); return o;
 }
 export function box(p,m,x,y,z,w,h,d,r=0) {

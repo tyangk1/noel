@@ -297,7 +297,7 @@ export function village(scene){
     if(id==='santa')santa.stir(t);if(id==='cat')cat.stir(t);
     return true;
   }
-  return {world,surfaces,surface,treeSurface,cottage,big,base,roomRoot,giftObject:gift,react,
+  return {world,surfaces,surface,treeSurface,cottage,big,small,santa,cat,chair:room.chair,bridge,downhill,base,roomRoot,giftObject:gift,react,
     begin(){restoreActors();gift.visible=wish.visible=treasure.visible=false;giftAge=-1;gift.userData.lid.rotation.x=0;houses.forEach(h=>windows(h,.18));for(const id of posts.keys())post(id,false);},
     cascade(i){if(houses[i])houseLight(houses[i]);[...posts.keys()].filter((_,n)=>n%houses.length===i).forEach(k=>post(k,true));},
     settle(){festive.walk=5;},get giftOpen(){return giftAge>=0;},

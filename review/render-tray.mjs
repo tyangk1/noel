@@ -8,12 +8,14 @@ try {
   const page = await browser.newPage();
   await page.route('**/__tray', route => route.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'}));
   await page.goto(new URL('/__tray',process.env.REVIEW_URL || 'http://127.0.0.1:4317/').href);
-  const url = await page.evaluate(async () => {
+  const extra=process.argv.includes("--collectibles");
+  const url = await page.evaluate(async extra => {
     const T = await import('/node_modules/three/build/three.module.js');
     const {toy} = await import('/src/toys.js');
-    const {kinds,palette} = await import('/src/catalog.js');
-    const size=72, atlas=document.createElement('canvas');
-    atlas.width=size*palette.length;atlas.height=size*kinds.length;
+    const {atlasKinds,advent,secrets,palette} = await import('/src/catalog.js');
+    const kinds=extra?[...secrets,...advent]:atlasKinds,columns=extra?1:palette.length;
+    const size=extra?64:56, atlas=document.createElement('canvas');
+    atlas.width=size*columns;atlas.height=size*kinds.length;
     const ctx=atlas.getContext('2d',{willReadFrequently:true}),renderer=new T.WebGLRenderer({alpha:true,antialias:true});
     const gl=renderer.getContext(),pixels=new Uint8Array(size*size*4),tile=ctx.createImageData(size,size);
     renderer.setSize(size,size);renderer.setClearColor(0,0);
@@ -22,7 +24,7 @@ try {
     scene.add(key,new T.HemisphereLight(0xf4faff,0xb9a69e,1.75));
     const lightMaterials=new WeakMap(),view=new T.Vector3(.38,.26,1).normalize();
     for(const [row,kind] of kinds.entries()) {
-      for(const [col] of palette.entries()) {
+      for(let col=0;col<columns;col++) {
         const model=toy(kind,col);scene.add(model);
         model.traverse(o=>{
           if(!o.isMesh)return;
@@ -44,8 +46,8 @@ try {
         model.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
       }
     }
-    renderer.dispose();return atlas.toDataURL('image/webp',.88);
-  });
+    renderer.dispose();return atlas.toDataURL('image/webp',.66);
+  },extra);
   const assets=new URL('../src/assets/',import.meta.url);await mkdir(assets,{recursive:true});
-  await writeFile(new URL('toy-tray.webp',assets),Buffer.from(url.split(',')[1],'base64'));
+  await writeFile(new URL(extra?'collectibles.webp':'toy-tray.webp',assets),Buffer.from(url.split(',')[1],'base64'));
 } finally {await browser.close();}

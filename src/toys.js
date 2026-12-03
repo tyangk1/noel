@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {group,mesh,box,cyl,lathe,ring,cord,matte,gold,wood,tau,batch} from './craft.js';
 import {createBauble,createCandyCane,createGingerbread,createStar} from './ornaments.js';
-import {palette} from './catalog.js';
+import {cap,bow} from './accessories.js';
+import {advent,secrets,palette} from './catalog.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const cream=matte(0xffebca), snow=matte(0xf6f7ff,{roughness:.79}), pineGreen=matte(0x285f57);
@@ -79,16 +80,20 @@ function giftBox(g,m,x,y,z,s){
   for(const rot of [0,Math.PI/2])box(g,brass,x,y+s*.43,z,s*.16,s*.87,s*1.061,.005).rotation.y=rot;
   for(const sign of [-1,1]){const loop=ring(g,brass,x+sign*s*.12,y+s*.94,z,s*.127,s*.028);loop.scale.y=.64;loop.rotation.z=sign*.45;}
 }
-function snowman(p,m){
+function snowman(p,m,bits){
   bead(p,snow,0,.38,0,.49,.42,.44);bead(p,snow,0,.94,.015,.345,.32,.32);
   for(const x of [-.114,.114])bead(p,dark,x,1.01,.306,.032);
   for(const x of [-.17,.17])bead(p,blush,x,.94,.27,.062,.038,.02);
-  const nose=cyl(p,matte(0xe28741),0,.96,.37,.006,.055,.18,12);nose.rotation.x=Math.PI/2;
+  if(bits&16)bead(p,dark,0,.96,.34,.051);
+  else {const nose=cyl(p,matte(0xe28741),0,.96,.37,.006,.055,.18,12);nose.rotation.x=Math.PI/2;}
   for(const y of [.36,.56])bead(p,dark,0,y,.437,.037);
-  cyl(p,m,0,.704,0,.31,.34,.113,32);box(p,m,.18,.55,.29,.13,.32,.07,.029).rotation.z=.18;
+  const scarfMat=[m,pineGreen,cream][bits>>2&3];
+  cyl(p,scarfMat,0,.704,0,.31,.34,.113,32);box(p,scarfMat,.18,.55,.29,.13,.32,.07,.029).rotation.z=.18;
   const brim=dark.clone(),crown=m.clone();brim.name=crown.name='snow-cap';
-  cyl(p,brim,0,1.216,0,.36,.36,.052,32);cyl(p,crown,0,1.35,0,.223,.246,.25,28);
-  for(const sign of [-1,1]){beam(p,bark,[sign*.40,.5,.015],[sign*.70,.81,.09],.046);beam(p,bark,[sign*.58,.69,.06],[sign*.61,.84,.02],.033);}
+  if((bits&3)===2){const hat=cap(p);hat.position.y=1.16;hat.scale.setScalar(.86);}
+  else if(bits&1){bead(p,crown,0,1.245,0,.30,.227,.273);cyl(p,brim,0,1.211,0,.305,.307,.075);bead(p,cream,0,1.46,0,.065);}
+  else {cyl(p,brim,0,1.216,0,.36,.36,.052,32);cyl(p,crown,0,1.35,0,.223,.246,.25,28);}
+  if(!(bits&32))for(const sign of [-1,1]){beam(p,bark,[sign*.40,.5,.015],[sign*.70,.81,.09],.046);beam(p,bark,[sign*.58,.69,.06],[sign*.61,.84,.02],.033);}
 }
 export function bird(p,m=berry){
   bead(p,m,0,.16,0,.21,.17,.15);bead(p,m,.12,.29,0,.13);bead(p,cream,.153,.224,.068,.084,.078,.073);
@@ -109,8 +114,98 @@ function sled(p,m){
   for(let i=-1;i<=1;i++)box(p,m,i*.222,.32,0,.204,.094,1.15,.035);
   cord(p,cream,[[-.31,.28,.69],[0,.09,1],[.31,.28,.69]],.018,16);
 }
-export function toy(kind,colour=0){
+// Collectible models share one local ornament envelope. The editor supplies
+// the world-space scale from the host tree, including for a shared village.
+function collectible(kind,m,colour){
+  const g=group(),part=group(g);
+  const pearl=matte(0xe8edfa,{metalness:.42,roughness:.19});
+  const glass=new T.MeshPhysicalMaterial({color:0xb4e4f7,metalness:.28,roughness:.12,clearcoat:1,iridescence:.62});
+  function miniature(name,s,y,override){
+    const obj=toy(name,colour);obj.scale.multiplyScalar(s);obj.position.y=y;
+    if(override)obj.traverse(o=>{if(o.isMesh)override(o);});part.add(obj);return obj;
+  }
+  function star(material,r,depth){
+    const shape=new T.Shape();
+    for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,d=i%2?r*.47:r;shape[i?'lineTo':'moveTo'](Math.cos(a)*d,Math.sin(a)*d);}
+    shape.closePath();return mesh(part,new T.ExtrudeGeometry(shape,{depth,bevelSize:.009,bevelThickness:.009,bevelSegments:2}),material);
+  }
+  switch(kind){
+    case 'crystalDeer':miniature('deer',.285,-.21,o=>{if(o.material===bark)o.material=gold;else if(o.material!==dark)o.material=glass;}).rotation.y=.49;break;
+    case 'glassSanta':{
+      bead(part,berry,0,-.089,0,.145,.129,.115);bead(part,blush,0,.045,0,.122);
+      bead(part,pearl,0,-.009,.054,.124,.083,.080);bead(part,blush,0,.044,.117,.035);
+      for(const s of [-1,1]){bead(part,dark,s*.043,.069,.101,.013);bead(part,dark,s*.075,-.19,.045,.055,.035,.06);}
+      const hat=cap(part);hat.scale.setScalar(.38);hat.position.y=.11;break;}
+    case 'snowGlobe':{
+      lathe(part,brass,[[.115,-.21],[.16,-.19],[.149,-.12],[.13,-.105]]);
+      const dome=glass.clone();dome.transparent=true;dome.opacity=.25;dome.depthWrite=false;
+      bead(part,dome,0,.029,0,.181);bead(part,snow,0,-.101,0,.115,.042,.115);
+      fir(part,.23).position.y=-.099;
+      for(let i=0;i<11;i++)bead(part,pearl,.125*Math.sin(i*2.4),-.074+i*.019,.088*Math.cos(i*2.4),.011);break;}
+    case 'goldCone':miniature('cone',.91,0,o=>{o.material=o.material===bark?gold:brass;});break;
+    case 'aurora':{
+      glass.color.set(0x9adad8);glass.iridescence=1;glass.iridescenceThicknessRange=[130,590];
+      bead(part,glass,0,0,0,.19,.196,.19);
+      for(const [i,c] of [0xb4aceb,0x9ae5ce,0xffc7da].entries()){
+        const arc=ring(part,matte(c,{metalness:.55,roughness:.18}),0,0,0,.188,.009);
+        arc.rotation.set(.95+i*.16,.4,i*.24);
+      }break;}
+    case 'ribbon':case 'velvetBow':{const b=group(part);b.scale.setScalar(.95);bow(b,kind==='ribbon'?m:pineGreen);break;}
+    case 'soldier':case 'plumSoldier':{
+      const coat=kind==='soldier'?m:matte(0x804967);
+      cyl(part,coat,0,0,0,.094,.088,.165);bead(part,blush,0,.105,0,.078);
+      cyl(part,dark,0,.191,0,.079,.084,.085);box(part,gold,0,.193,.078,.05,.031,.009);
+      for(const s of [-1,1]){cyl(part,dark,s*.043,-.13,0,.033,.031,.12);bead(part,dark,s*.042,.117,.073,.012);bead(part,coat,s*.11,.001,0,.034,.079,.037);}
+      for(const y of [-.034,0,.034])bead(part,gold,0,y,.09,.013);break;}
+    case 'cocoa':case 'candleCup':{
+      lathe(part,m,[[.09,-.14],[.124,-.12],[.138,.10],[.125,.11]]);
+      ring(part,brass,.135,-.008,0,.073,.02);cyl(part,kind==='cocoa'?bark:cream,0,.094,0,.12,.12,.014);
+      if(kind==='cocoa')for(let i=0;i<3;i++)bead(part,cream,.047*Math.sin(i*2.1),.117,.045*Math.cos(i*2.1),.037,.029,.035);
+      else bead(part,ember,0,.16,0,.032,.068,.031);break;}
+    case 'mitten':case 'stripedMitten':{
+      bead(part,m,0,.018,0,.12,.151,.069);bead(part,m,-.105,-.006,0,.064,.085,.051).rotation.z=.47;
+      box(part,cream,.01,-.13,0,.202,.075,.122,.023);
+      if(kind==='stripedMitten')for(const y of [-.04,.01,.06])bead(part,pearl,0,y,.005,.117,.017,.067);break;}
+    case 'starCookie':case 'icedStar':case 'wishStar':{
+      star(kind==='wishStar'?gold:bark,.199,.044);const icing=star(kind==='icedStar'?pearl:kind==='wishStar'?ember:m,.153,.012);icing.position.z=.052;
+      bead(part,cream,0,0,.071,.028);break;}
+    case 'hollySprig':case 'mistletoe':{
+      for(const s of [-1,1]){const leaf=bead(part,pineGreen,s*.083,.054,0,.06,.145,.025);leaf.rotation.z=-s*.69;
+        beam(part,brass,[0,-.04,.022],[s*.146,.133,.024],.009);}
+      for(let i=0;i<3;i++)bead(part,kind==='mistletoe'?pearl:berry,.055*Math.sin(i*2.1),-.057+.045*Math.cos(i*2.1),.04,.056);break;}
+    case 'miniLantern':miniature('lantern',.38,-.19);break;
+    case 'train':case 'nightTrain':{
+      const paint=kind==='train'?m:pineGreen;
+      box(part,paint,0,-.042,0,.35,.12,.132,.02);box(part,paint,-.076,.062,0,.146,.12,.13,.012);
+      box(part,brass,-.076,.133,0,.182,.032,.165,.009);cyl(part,dark,.088,.047,0,.035,.025,.078);
+      for(const s of [-1,1]){box(part,ember,-.076,.069,s*.068,.081,.064,.009);for(const x of [-.11,.11])bead(part,brass,x,-.124,s*.067,.051,.051,.025);}break;}
+    case 'rocker':{
+      const horse=miniature('deer',.23,-.12);horse.rotation.y=1.14;
+      cord(part,brass,[[-.19,-.126,0],[-.11,-.173,0],[0,-.18,0],[.11,-.173,0],[.19,-.126,0]],.021);break;}
+    case 'snowFairy':{
+      lathe(part,m,[[.133,-.14],[.10,-.065],[.048,.052]]);bead(part,blush,0,.105,0,.066);
+      bead(part,cream,-.015,.15,-.015,.067,.039,.059);
+      for(const s of [-1,1]){bead(part,glass,s*.086,.046,-.02,.048,.12,.023).rotation.z=-s*.64;bead(part,dark,s*.024,.11,.06,.008);}
+      break;}
+    case 'peppermint':{
+      bead(part,cream,0,0,0,.169,.169,.049);
+      for(let i=0;i<8;i++){const arm=group(part);arm.rotation.z=i*tau/8;cord(arm,berry,[[0,0,.05],[.039,.071,.047],[.061,.146,.025]],.017,12);}
+      break;}
+    case 'blueJay':case 'winterRobin':{const b=group(part,0,-.14,0);b.scale.setScalar(.76);b.rotation.y=-.48;bird(b,kind==='blueJay'?matte(0x517da1):berry);break;}
+    case 'gingerHouse':miniature('bakery',.34,-.19);break;
+    case 'silverBell':case 'brassBell':miniature('bell',1,0,o=>o.material=kind==='silverBell'?pearl:gold);break;
+    case 'pearlDrop':miniature('drop',.84,0,o=>{if(o.material!==gold)o.material=pearl;});break;
+  }
+  part.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(part),span=bounds.getSize(new T.Vector3());
+  const scale=.40/Math.max(span.x,span.y,span.z);
+  part.scale.setScalar(scale);part.position.copy(bounds.getCenter(new T.Vector3())).multiplyScalar(-scale);
+  ring(g,gold,0,span.y*scale/2+.025,0,.031,.007);
+  return g;
+}
+export function toy(kind,colour=0,bits=0){
   const g=group(),m=matte(palette[colour],{roughness:.48}), attach=obj=>g.add(obj);
+  if(advent.includes(kind)||secrets.includes(kind))return collectible(kind,m,colour);
   switch(kind){
     case 'bauble':case 'onion':case 'drop':case 'glitter':case 'matte':{
       const b=createBauble(palette[colour]);attach(b);
@@ -132,7 +227,7 @@ export function toy(kind,colour=0){
     case 'icicle':lathe(g,m,[[.001,-.3],[.056,-.03],[.082,.13],[.034,.18]]);break;
     case 'parcel':giftBox(g,m,0,-.13,0,.32);break;
     case 'goldStar':case 'silverStar':{const s=createStar();if(kind==='silverStar')s.traverse(o=>{if(o.isMesh)o.material=matte(0xd8e8fc,{metalness:.72,roughness:.22});});attach(s);break;}
-    case 'snowmanS':case 'snowmanL':case 'snowman':snowman(g,m);g.scale.setScalar(kind==='snowmanS'?.66:kind==='snowmanL'?1.38:1);break;
+    case 'snowmanS':case 'snowmanL':case 'snowman':snowman(g,m,bits);g.scale.setScalar(kind==='snowmanS'?.66:kind==='snowmanL'?1.38:1);break;
     case 'giftLarge':case 'gifts':giftBox(g,m,-.20,0,0,.72);giftBox(g,pineGreen,.37,0,.23,.42);giftBox(g,berry,-.18,.635,0,.41);if(kind==='giftLarge')g.scale.setScalar(1.5);break;
     case 'lamp':attach(lamp());break;
     case 'bench':for(const x of [-.55,.55]){for(const z of [-.22,.2])box(g,dark,x,.22,z,.09,.44,.09);box(g,dark,x,.57,-.22,.08,.82,.08);}
@@ -147,7 +242,16 @@ export function toy(kind,colour=0){
     case 'bakery':box(g,bark,0,.35,0,.79,.7,.66,.055);for(const s of [-1,1])box(g,snow,s*.23,.80,0,.57,.10,.81,.035).rotation.z=-s*.55;box(g,m,0,.23,.34,.27,.44,.04,.055);
       for(const x of [-.25,.25])box(g,ember,x,.38,.34,.15,.20,.04,.025);break;
     case 'arch':for(const s of [-1,1]){const cane=createCandyCane();cane.scale.set(s*5,5,5);cane.position.set(-s*.38,1.14,0);attach(cane);}break;
-    case 'pine':fir(g,2.2);break;
+    case 'pine':{
+      const sapling=fir(g,2.2),style=bits&3;
+      if(!style){const shoots=matte(0x518369);sapling.children.forEach(o=>{if(o.material===snow)o.material=shoots;});}
+      if(style){
+        const needles=matte([0,0x578878,0xd78fa9,0xcb8b37][style],{metalness:style===3?.58:.05});
+        const tips=matte([0,0xf1faff,0xffcfe1,0xffda74][style],{metalness:style===3?.7:.06});
+        sapling.children.forEach(o=>{if(o.material===pineGreen)o.material=needles;else if(o.material===snow)o.material=tips;});
+        if(style===3)for(let i=0;i<38;i++){const y=.37+i/24,a=i*2.4,r=firSurface().radiusAt(y/2.2,a)*2.2;if(r)bead(g,ember,r*Math.cos(a),y,r*Math.sin(a),.018);}
+      }
+      break;}
     case 'lantern':lantern(g,0,0,0);break;
     case 'wreath':ring(g,pineGreen,0,0,0,.29,.09);for(let i=0;i<12;i++)bead(g,i%3?m:brass,.30*Math.cos(i*tau/12),.30*Math.sin(i*tau/12),.083,.041);break;
     case 'stocking':bead(g,m,0,-.08,0,.13,.22,.078);bead(g,m,-.066,-.23,.01,.18,.10,.084);box(g,cream,0,.113,0,.31,.12,.17,.032);break;

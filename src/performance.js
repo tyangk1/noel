@@ -2,13 +2,14 @@ import * as T from 'three';
 import {pitch} from './music.js';
 import {family} from './catalog.js';
 import {getPlacedTreeItems,setNight,viewing} from './state.js';
-import {celebrationSky,celebrationEffects,treeLights} from './celebration.js';
+import {celebrationEffects,treeLights} from './celebration.js';
 
 import {sizes,plinthRadius} from './scale.js';
 
 export function performanceFor(app){
   const {scene,village,globe,music,nav,editor}=app;
-  const sky=celebrationSky(scene,globe.starMap),effects=celebrationEffects(scene,globe.starMap);
+  let sky,loading=false;
+  const effects=celebrationEffects(scene,globe.starMap);
   const ribbon=treeLights(scene,globe.starMap);
   const speed=new URLSearchParams(location.search).has('debug')?2.8:1;
   let score=null,finale=null,time=0,completed=false,earned=false,stormQueue=[],stormAge=0;
@@ -39,7 +40,12 @@ export function performanceFor(app){
     ribbon.start(village.surfaces.get(id));score={items,age:0,step:Math.min(.25,limit/Math.max(1,items.length-1)),next:0};
   }
   function cascade(){for(let i=0;i<3;i++)village.cascade(i);}
-  function start(){
+  async function start(){
+    if(finale||loading)return;
+    loading=true;
+    try{sky??=(await import('./finale-sky.js')).celebrationSky(scene,globe.starMap);}
+    finally{loading=false;}
+
     score=null;stormQueue=[];completed=false;sky.reveal(-1);village.begin();village.open(false);setNight(true);app.lights(true);
     app.focusOn(square);editor.chase(true);
     const length=Math.max(0,getPlacedTreeItems(square).length-1);
@@ -94,8 +100,8 @@ export function performanceFor(app){
       if(f.age>=22.5)finish();
     }
     if(stormQueue.length){stormAge+=dt;while(stormAge>=.035&&stormQueue.length){stormAge-=.035;sing(stormQueue.shift(),.25);}}
-    sky.update(t);effects.update(dt);ribbon.update(t,!!score||!!finale);
+    sky?.update(t);effects.update(dt);ribbon.update(t,!!score||!!finale);
   };
-  return {tree,eligible,play,start,skip:()=>finish(true),storm,react,itemTap,sky,
+  return {tree,eligible,play,start,skip:()=>finish(true),storm,react,itemTap,get sky(){return sky;},burst:p=>effects.burst(p,true),
     get active(){return !!finale;},get age(){return finale?.age;},get completed(){return completed;},get playing(){return !!score;}};
 }

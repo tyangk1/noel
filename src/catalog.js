@@ -8,5 +8,10 @@ export const categories = {
   props:['snowman','snowmanS','snowmanL','gifts','giftLarge','lamp','bench','sled','deer','bakery','arch','pine','lantern','wreath','stocking','candles','mail','skates'],
   paint:['paint']
 };
-export const kinds=Object.values(categories).flat();
+// Keep the original atlas rows and shared-link indices stable.
+export const atlasKinds=Object.values(categories).flat();
+export const secrets=['crystalDeer','glassSanta','snowGlobe','goldCone','aurora'];
+export const advent=['ribbon','soldier','cocoa','mitten','starCookie','hollySprig','miniLantern','train','rocker','snowFairy','peppermint','blueJay','gingerHouse','silverBell','velvetBow','candleCup','stripedMitten','nightTrain','icedStar','pearlDrop','winterRobin','brassBell','plumSoldier','mistletoe','wishStar'];
+export const kinds=[...atlasKinds,...secrets,...advent];
+categories.ornaments.push(...secrets,...advent);
 export const family=kind=>Object.keys(categories).find(key=>categories[key].includes(kind));

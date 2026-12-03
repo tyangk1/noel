@@ -5,7 +5,7 @@ import {toy} from './toys.js';
 import {state,onChange,edit} from './state.js';
 import {palette,family} from './catalog.js';
 
-import {sizeSteps,baubleDiameter,topperHeight,ornamentScale,taper,propScale,sizes} from './scale.js';
+import {sizeSteps,baubleDiameter,topperHeight,ornamentScale,slimWidth,taper,propScale,sizes} from './scale.js';
 
 const up=new T.Vector3(0,1,0),front=new T.Vector3(0,0,1),v=a=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -16,8 +16,9 @@ export function decoration(scene,village,camera,canvas,finish,music){
   const events={};let clock=0,chasing=false;
   const strokeCache=new Map();
   const active=o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;};
-  function template(kind,colour){
-    const key=kind+colour;if(!models.has(key)){const root=toy(kind,colour);batch(root);finish?.(root);
+  const look=id=>state.looks["@"+id]||0;
+  function template(kind,colour,bits=0){
+    const key=[kind,colour,bits].join("/");if(!models.has(key)){const root=toy(kind,colour,bits);batch(root);finish?.(root);
       root.traverse(p=>{if(p.material?.name==='lantern-glass'){
         p.material=new T.MeshBasicMaterial({color:new T.Color(2.15,1.57,.71)});p.material.name='lantern-glass';
       }});root.updateMatrixWorld(true);models.set(key,root);}
@@ -43,7 +44,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
     return i.object.userData.ids[i.instanceId];
   }
   function valid(kind,h){
-    if(!h)return false;const f=family(kind),type=h.surface.type;
+    if(!h||h.surface.type==="secret")return false;const f=family(kind),type=h.surface.type;
     if(f==='toppers'||f==='ornaments')return type==='tree';
     if(kind==='paint')return !!h.surface.paint;
     if(f==='props'){
@@ -106,7 +107,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
       else{obj.quaternion.setFromUnitVectors(up,normal);p.addScaledVector(normal,.006);}
     }
     if(['wreath','stocking'].includes(o.kind))obj.rotateZ(o.rotation*Math.PI/6);else obj.rotateY(o.rotation*Math.PI/6);
-    obj.position.copy(p);obj.scale.setScalar(scale);obj.updateMatrix();return obj.matrix;
+    obj.position.copy(p);obj.scale.setScalar(scale);if(o.kind==="pine"&&(look(o.id)&4)){obj.scale.x*=slimWidth;obj.scale.z*=slimWidth;}obj.updateMatrix();return obj.matrix;
   }
   function registerProp(item,m){
     if(family(item.kind)!=='props')return;
@@ -114,7 +115,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
     const id='@'+item.id;let surf;
     if(item.kind==='pine')surf=village.treeSurface(id,root,2.2);
     else{
-      const bounds=new T.Box3().setFromObject(template(item.kind,item.colour)),center=bounds.getCenter(new T.Vector3()),dim=bounds.getSize(new T.Vector3());
+      const bounds=new T.Box3().setFromObject(template(item.kind,item.colour,look(item.id))),center=bounds.getCenter(new T.Vector3()),dim=bounds.getSize(new T.Vector3());
       surf=village.surface(id,'prop',root,propBox,center.toArray(),dim.toArray());
     }
     surf.item=item.id;surf.host=item.parent;anchors.set(id,root);root.updateMatrixWorld(true);
@@ -160,7 +161,14 @@ export function decoration(scene,village,camera,canvas,finish,music){
     root.userData.tint=tint;return root;
   }
   function removeStroke(o){if(!o)return;o.removeFromParent();o.traverse(n=>n.geometry?.dispose());o.userData.tint.dispose();}
+  const treeScales=new Map([['square-fir',village.big.scale.clone()],['indoor-fir',village.small.scale.clone()]]);
   function refresh(){
+    for(const [id,initial] of treeScales){
+      const root=surfaces.get(id).anchor,bits=state.looks[id]||0;
+      root.scale.copy(initial);if(bits&4){root.scale.x*=slimWidth;root.scale.z*=slimWidth;}
+      root.userData.styleNeedles(bits&3);root.updateWorldMatrix(true,true);
+    }
+    village.santa.dress(state.looks.santa||0,finish);village.cat.dress(state.looks.cat||0,finish);
     pieces.clear();ringing.clear();
     for(const [id,o] of anchors){surfaces.delete(id);o.removeFromParent();}anchors.clear();
     for(const o of visibleInstances){o.dispose();o.removeFromParent();}visibleInstances=[];
@@ -169,13 +177,13 @@ export function decoration(scene,village,camera,canvas,finish,music){
     for(let pass=0;pending.length&&pass<=state.items.length;pass++){
       const before=pending.length;
       for(let j=0;j<pending.length;){const item=pending[j],s=surfaces.get(item.parent);if(!s){j++;continue;}
-        const m=matrix(item);registerProp(item,m);let mount=drawn;for(let parent=s.anchor;parent;parent=parent.parent){if([village.cottage.front,village.cottage.roof,village.cottage.interior].includes(parent)){mount=parent;break;}}const key=item.kind+item.colour+'@'+mount.uuid;
+        const m=matrix(item);registerProp(item,m);let mount=drawn;for(let parent=s.anchor;parent;parent=parent.parent){if([village.cottage.front,village.cottage.roof,village.cottage.interior].includes(parent)){mount=parent;break;}}const key=[item.kind,item.colour,look(item.id),mount.uuid].join('/');
         if(!sets.has(key))sets.set(key,{entries:[],mount});
         sets.get(key).entries.push([item,m]);pending.splice(j,1);}
       if(pending.length===before)break;
     }
     for(const {entries,mount} of sets.values()){
-      const [first]=entries[0],model=template(first.kind,first.colour),inverse=mount.matrixWorld.clone().invert();
+      const [first]=entries[0],model=template(first.kind,first.colour,look(first.id)),inverse=mount.matrixWorld.clone().invert();
       model.traverse(part=>{if(!part.isMesh)return;
         const o=new T.InstancedMesh(part.geometry,part.material,entries.length);o.userData.ids=entries.map(([i])=>i.id);
         entries.forEach(([item,m],i)=>{
@@ -230,6 +238,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
   function nextId(s){let max=0;s.items.forEach(o=>max=Math.max(max,o.id));return max<65535?max+1:Array.from({length:301},(_,i)=>i+1).find(id=>!s.items.some(o=>o.id===id));}
   function cascade(s,id){
     const ids=new Set([id]);for(const n of ids)for(const o of s.items)if(o.parent==='@'+n)ids.add(o.id);
+    for(const n of ids)delete s.looks["@"+n];
     s.items=s.items.filter(o=>!ids.has(o.id));s.strokes=s.strokes.filter(o=>!o.parent.startsWith('@')||!ids.has(+o.parent.slice(1)));
   }
   function place(kind,colour,h,id){
@@ -301,7 +310,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
         if(surf?.type==='tree'){const a=.31,x=pos[0],z=pos[2];pos[0]=x*Math.cos(a)+z*Math.sin(a);pos[2]=z*Math.cos(a)-x*Math.sin(a);}
         else pos[0]+=.32;
         if(!clearBranch({...o,position:pos}))return;
-        copy={...o,id:nextId(s),note:surf?.type==='tree'?music.stamp():undefined,position:pos,normal:o.normal.slice()};s.items.push(copy);
+        copy={...o,id:nextId(s),note:surf?.type==='tree'?music.stamp():undefined,position:pos,normal:o.normal.slice()};s.items.push(copy);if(look(id))s.looks["@"+copy.id]=look(id);
       }
     });
     if(copy)events.placed?.(copy);
@@ -309,7 +318,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
   let lines=[],currentLine=null,eraseSet=new Set();
   const guides=[];
   function brush(kind,colour,h){
-    if(!h){currentLine=null;return;}
+    if(!h||h.surface.type==="secret"){currentLine=null;return;}
     if(kind==='eraser'){
       state.strokes.forEach((s,i)=>{if(s.kind==='powder'&&s.parent===h.surface.id&&s.points.some(p=>h.surface.anchor.localToWorld(v(p)).distanceTo(h.point)<.7)){eraseSet.add(i);if(strokes[i])strokes[i].visible=false;}});return;
     }
@@ -372,7 +381,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
   function itemBounds(id){
     const item=state.items.find(o=>o.id===id);
     if(!item||!surfaces.has(item.parent))return null;
-    return new T.Box3().setFromObject(template(item.kind,item.colour)).applyMatrix4(matrix(item));
+    return new T.Box3().setFromObject(template(item.kind,item.colour,look(item.id))).applyMatrix4(matrix(item));
   }
   onChange(refresh);refresh();
   return {flash,toggleLamp,events,sprinkle,chase(on){chasing=on;},hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,itemBounds,refresh};

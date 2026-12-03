@@ -28,14 +28,14 @@ export function sharing(app,button,parent){
     const {renderer,camera,scene}=app,w=1080,h=story?1920:1080;
     const out=document.createElement('canvas');out.width=w;out.height=h;const c=out.getContext('2d');
     const old={size:renderer.getSize(new T.Vector2()),ratio:renderer.getPixelRatio(),aspect:camera.aspect,fov:camera.fov};
-    const banner=app.performance.sky.banner,visible=banner.visible;
+    const banner=app.performance.sky?.banner,visible=banner?.visible;
     try{
-      banner.visible=false;camera.aspect=w/h;
+      if(banner)banner.visible=false;camera.aspect=w/h;
       if(camera.aspect<old.aspect)camera.fov=2*T.MathUtils.radToDeg(Math.atan(Math.tan(T.MathUtils.degToRad(old.fov)/2)*Math.min(1,old.aspect)/camera.aspect));
       camera.updateProjectionMatrix();renderer.setPixelRatio(1);renderer.setSize(w,h,false);
       renderer.render(scene,camera);c.drawImage(renderer.domElement,0,0);
     }finally{
-      banner.visible=visible;renderer.setPixelRatio(old.ratio);renderer.setSize(old.size.x,old.size.y,false);
+      if(banner)banner.visible=visible;renderer.setPixelRatio(old.ratio);renderer.setSize(old.size.x,old.size.y,false);
       camera.aspect=old.aspect;camera.fov=old.fov;camera.updateProjectionMatrix();
     }
     const shade=c.createLinearGradient(0,0,0,h*.34);shade.addColorStop(0,'rgba(11,25,39,.55)');shade.addColorStop(1,'rgba(11,25,39,0)');c.fillStyle=shade;c.fillRect(0,0,w,h*.34);

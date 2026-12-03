@@ -2,8 +2,8 @@ import {kinds,family,palette} from './catalog.js';
 
 import {sizeSteps} from './scale.js';
 
-const version=4;
-const empty=()=>({v:version,items:[],strokes:[],paint:{},night:true});
+const version=5;
+const empty=()=>({v:version,items:[],strokes:[],paint:{},looks:{},night:true});
 export const state=empty();
 const listeners=new Set(), past=[], future=[];
 export let viewing=false;
@@ -16,7 +16,7 @@ export const getPlacedTreeItems=id=>state.items.filter(item=>item.parent===id);
 // Signed centimetres, unit normals in signed bytes, shared surface-name dictionary.
 export function serialize(value=state){
   const bytes=[], byte=n=>bytes.push(n&255), word=n=>{byte(n);byte(n>>8);};
-  const ids=[...new Set([...value.items,...value.strokes].map(o=>o.parent).concat(Object.keys(value.paint)))];
+  const ids=[...new Set([...value.items,...value.strokes].map(o=>o.parent).concat(Object.keys(value.paint),Object.keys(value.looks||{})))];
   const ref=new Map(ids.map((s,i)=>[s,i])), encoder=new TextEncoder();
   byte(version);byte(+value.night);word(ids.length);
   for(const id of ids){const chars=encoder.encode(id);byte(chars.length);bytes.push(...chars);}
@@ -33,6 +33,8 @@ export function serialize(value=state){
   }
   word(Object.keys(value.paint).length);
   for(const [id,col] of Object.entries(value.paint)){word(ref.get(id));byte(col);}
+  const looks=Object.entries(value.looks||{});word(looks.length);
+  for(const [id,choice] of looks){word(ref.get(id));byte(choice);}
   let chars='';for(const b of bytes)chars+=String.fromCharCode(b);
   return btoa(chars).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
@@ -46,7 +48,7 @@ export function deserialize(code){
   const byte=()=>{if(i>=data.length)throw Error('Incomplete village');return data.charCodeAt(i++);};
   const word=()=>byte()+(byte()<<8),signed=n=>n>32767?n-65536:n;
   const pos=()=>[signed(word())/100,signed(word())/100,signed(word())/100];
-  const version=byte();if(![2,3,4].includes(version))throw Error('Unknown village');
+  const version=byte();if(![2,3,4,5].includes(version))throw Error('Unknown village');
   const v=empty();v.night=!!byte();const names=[];
   for(let n=word();n--;){const len=byte();names.push(new TextDecoder().decode(Uint8Array.from({length:len},byte)));}
   const parent=()=>{const s=names[word()];if(!s)throw Error('Unknown surface');return s;};
@@ -73,6 +75,16 @@ export function deserialize(code){
     v.strokes.push({kind,colour,parent:id,points});
   }
   for(let n=word();n--;){const id=parent(),colour=byte();if(colour>=palette.length)throw Error('Invalid paint');v.paint[id]=colour;}
+  if(version>=5)for(let n=word();n--;){
+    const id=parent(),bits=byte();
+    const host=id.startsWith('@')&&v.items.find(o=>'@'+o.id===id)?.kind;
+    const tree=['square-fir','indoor-fir'].includes(id)||host==='pine';
+    const scarf=(bits>>2&3)<3;
+    const valid=(tree&&bits<8)||(id==='cat'&&bits<32)||(id==='santa'&&bits<64&&scarf)
+      ||(host&&host.startsWith('snowman')&&bits<64&&scarf&&(bits&3)<3);
+    if(!valid||Object.hasOwn(v.looks,id))throw Error('Invalid appearance');
+    v.looks[id]=bits;
+  }
   if(i!==data.length)throw Error('Trailing village data');
   return v;
 }

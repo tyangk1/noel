@@ -1,4 +1,25 @@
 const paths={
+  'tree-style':'<path d="m12 2 5 7h-2l5 6h-4l5 5H3l5-5H4l5-6H7z" fill="currentColor" fill-opacity=".55"/><path d="M12 20v2"/>',
+  wardrobe:'<path d="M9 6a3 3 0 1 1 4 3l-1 1v2l9 6q1 2-1 2H4q-2 0-1-2l9-6"/>',
+  journal:'<path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/><path d="m16 8 .8 2.1L19 11l-2.2.9L16 14l-.8-2.1L13 11l2.2-.9Z"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m5 0h1m-7 3h1m5 0h1"/>',
+  help:'<path d="M8 8a4 4 0 1 1 7 3c-2 2-3 2-3 5m0 3v.3"/>',
+  full:'<path d="m12 3 5 7h-3l6 6h-4l5 4H3l5-4H4l6-6H7Z"/>',
+  slim:'<path d="m12 3 3 7h-2l4 6h-2l3 4H6l3-4H7l4-6H9Z"/>',
+  hat:'<path d="m3 17 4-4 3-9q6-3 11 10-3-2-6-3l1 6zM3 18h15v3H3z"/>',
+  elf:'<path d="M3 18q4-4 6-15 4 7 11 7l-6 4 3 4zm0 3h14"/><circle cx="20" cy="12" r="2"/>',
+  antlers:'<path d="M5 21q7-8 14 0M8 17 5 11 4 3m2 10-4-3m3-3 3-3m8 13 3-6 1-8m-2 10 4-3m-3-3-3-3"/>',
+  none:'<circle cx="12" cy="12" r="8"/><path d="m6 18 12-12"/>',
+  scarf:'<path d="M4 7q8 5 16 0l-1 6q-7 3-15-1zM13 14l-1 7 5 1 2-9M13 18l5 1"/>',
+  glasses:'<circle cx="6" cy="14" r="4"/><circle cx="18" cy="14" r="4"/><path d="M10 13q2-2 4 0M2 12l2-6m18 6-2-6"/>',
+  sack:'<path d="m9 8-3-5 5 2 5-2-2 5c1 3 7 6 6 10s-15 5-16 0 5-9 5-10zm0 0h6"/>',
+  bow:'<path d="M10 10 3 5q-3 6 0 12l7-4m4-3 7-5q3 6 0 12l-7-4m-4 0-3 7 4-2 1-5"/><circle cx="12" cy="12" r="2.5"/>',
+  'top-hat':'<path d="M2 19h20M6 18 5 5h14l-1 13M6 14h12"/>',
+  beanie:'<path d="M4 17q0-13 8-13t8 13M3 17h18v4H3zM9 16q0-6 2-9"/><circle cx="12" cy="3" r="1.6"/>',
+  carrot:'<path d="M4 21 9 7q4-4 8 1t-1 6L4 21Zm11-14 4-5m-1 7 4-3m-12 6 2 2"/>',
+  button:'<circle cx="12" cy="12" r="8" fill="currentColor" fill-opacity=".3"/><path d="M9 10v.3m6-.3v.3m-6 4v.3m6-.3v.3"/>',
+  arms:'<path d="m4 20 10-11 3-7m-5 10-1-7m2 6 7-3"/>',
+
   sparkle:'<path d="m10 4 2.1 5.9L18 12l-5.9 2.1L10 20l-2.1-5.9L2 12l5.9-2.1ZM19 2l1 2.7 2.7 1L20 6.8l-1 2.7-1-2.7-2.7-1 2.7-1.1Z"/>',
   play:'<path d="m8 4 12 8-12 8z" fill="currentColor" stroke="none"/>',
   carol:'<path d="M6 17V6l10-2v10M6 9l10-2"/><ellipse cx="4" cy="18" rx="2.5" ry="2"/><ellipse cx="14" cy="15" rx="2.5" ry="2"/><path d="m19 3 .9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z" fill="currentColor"/>',
@@ -28,4 +49,4 @@ const paths={
   enter:'<path d="m12 2 2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2Z"/><circle cx="12" cy="12" r="1.2"/>',
   skip:'<path d="m5 5 10 7-10 7zm13 0v14"/>'
 };
-export const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+paths[id]+'</svg>';
+export const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+(paths[id]||paths[{'classic-hat':'hat',fullness:'full',nose:'carrot'}[id]]||paths.sparkle)+'</svg>';

@@ -26,6 +26,7 @@ function softwareFinish(reflection){
         envMap:polished?reflection:null,combine:T.MixOperation,reflectivity:.14,
         emissiveIntensity:source.emissiveIntensity,
       });
+      m.transparent=source.transparent;m.opacity=source.opacity;m.depthWrite=source.depthWrite;
       m.name=source.name;m.color=source.color;m.emissive=source.emissive;materials.set(source,m);
     }
     part.material=materials.get(source);
@@ -104,22 +105,32 @@ export function createScene(canvas){
       else nav.focusOn(p,sizes.cottage);
     }
   }
-  const view={music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
+  const view={finish,music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
     wake(){world.wake(time);},lights(on){festive=+!!on;lighting();},frame:null};
   live=view;
+  // A software GL driver can queue several expensive interior frames before
+  // finishing the first. Keep one frame in flight without blocking touch input.
+  let fence=null;
+  canvas.addEventListener('webglcontextlost',()=>{fence=null;});
   function render(ms){
+    if(software&&fence){
+      const status=gl.clientWaitSync(fence,0,0);
+      if(status===gl.TIMEOUT_EXPIRED)return;
+      gl.deleteSync(fence);fence=null;
+    }
     const elapsed=last?(ms-last)/1000:0;last=ms;const dt=Math.min(elapsed,.16);time+=dt;
     nav.update(dt);const nearPlane=Math.max(.024,Math.min(2,nav.distance*.023));if(Math.abs(camera.near-nearPlane)>.004){camera.near=nearPlane;camera.updateProjectionMatrix();}const near=nav.focus.distanceTo(world.cottagePoint);
     const approach=nav.destination.distanceTo(world.cottagePoint);
     if(nav.mode==='world'&&approach<2.2&&nav.targetDistance<22)world.open(true);
     else if(approach>4.6||nav.targetDistance>nav.overview*.86)world.open(false);
     view.tick?.(dt,time);music.ambience(time,Math.max(0,1-near/5)*Math.max(0,1-nav.distance/nav.overview),Math.min(1,nav.distance/nav.overview));
-    world.update(time,dt);globe.update(dt,time,nav.glass,camera);editor.update(time);
-    key.target.position.copy(nav.focus);key.position.copy(nav.focus).add(lightOffset);
-    const span=T.MathUtils.clamp(nav.distance*.55,3.2,17);
+    world.update(time,dt);view.discoveryTick?.(dt,time);globe.update(dt,time,nav.glass,camera);editor.update(time);
+    if(software)key.target.position.set(0,sizes.cottage*.5,0);else key.target.position.copy(nav.focus);
+    key.position.copy(key.target.position).add(lightOffset);
+    const span=software?17:T.MathUtils.clamp(nav.distance*.55,3.2,17);
     if(Math.abs(key.shadow.camera.right-span)>.2){Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});key.shadow.camera.updateProjectionMatrix();}
-    if(shadowFocus.distanceToSquared(nav.focus)>.035||Math.abs(shadowRange-nav.distance)>.3||time-lastShadow>.4){renderer.shadowMap.needsUpdate=true;shadowFocus.copy(nav.focus);shadowRange=nav.distance;lastShadow=time;}
-    composer.render();view.frame?.();
+    if(!software&&(shadowFocus.distanceToSquared(nav.focus)>.035||Math.abs(shadowRange-nav.distance)>.3||time-lastShadow>.4)){renderer.shadowMap.needsUpdate=true;shadowFocus.copy(nav.focus);shadowRange=nav.distance;lastShadow=time;}
+    composer.render();if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();}view.frame?.();
     if(first){first=false;document.body.classList.add('ready');}
     if(elapsed>0&&quality<3){
       slow+=elapsed;frames++;

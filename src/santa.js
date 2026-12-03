@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { tau, rng, V, group, mesh, oval, box, cord, lathe, ring, matte, felt, gold, instances, batch } from './craft.js';
 
+import {cap,antlers,scarf,sack,fitting} from './accessories.js';
+
 function hat(parent,red) {
   const path=new T.CatmullRomCurve3([[0,.215,-.014],[-.018,.34,-.018],[-.085,.48,-.015],[-.21,.55,-.005],[-.335,.515,.015],[-.397,.398,.045]].map(p=>V(...p)));
   const v=[],uv=[],idx=[],rings=24,n=40;
@@ -70,6 +72,8 @@ export function createSanta(parent) {
     const a=tau*i/17,r=.069+.016*random();
     fuzz.push({pos:[.244*Math.cos(a),-.203+.144*Math.sin(a),.207],scale:[r,r*1.15,r]});
   }
+  instances(head,new T.SphereGeometry(1,12,8),white,fuzz);fuzz.length=0;
+  const classic=group(),glasses=group();
   for(let i=0;i<31;i++){
     const a=tau*i/31;
     fuzz.push({pos:[.337*Math.cos(a),.219+.013*Math.cos(a),.27*Math.sin(a)],scale:[.054,.077+.008*random(),.063]});
@@ -78,20 +82,20 @@ export function createSanta(parent) {
     const a=i*2.399,y=1-2*(i+.5)/26,rr=Math.sqrt(1-y*y);
     fuzz.push({pos:[-.4+.061*rr*Math.cos(a),.389+.066*y,.044+.064*rr*Math.sin(a)],scale:[.042,.043,.044]});
   }
-  instances(head,new T.SphereGeometry(1,12,8),white,fuzz);
-  hat(head,red);
+  instances(classic,new T.SphereGeometry(1,12,8),white,fuzz);
+  hat(classic,red);
   for(const s of [-1,1]){
     const mustache=oval(head,ivory,s*.087,-.108,.309,.118,.051,.057);mustache.rotation.z=s*.24;
   }
   oval(head,nose,0,-.061,.31,.092,.068,.073);
   for(const s of [-1,1]){
-    const rim=ring(head,gold,s*.133,-.007,.293,.071,.0055);
+    const rim=ring(glasses,gold,s*.133,-.007,.293,.071,.0055);
     rim.scale.y=.73;rim.rotation.y=s*.35;
-    cord(head,gold,[[s*.195,-.005,.27],[s*.252,.006,.203],[s*.323,.01,.074]],.0045,12,6);
+    cord(glasses,gold,[[s*.195,-.005,.27],[s*.252,.006,.203],[s*.323,.01,.074]],.0045,12,6);
   }
-  cord(head,gold,[[-.067,-.005,.317],[0,.013,.331],[.067,-.005,.317]],.005,12,6);
+  cord(glasses,gold,[[-.067,-.005,.317],[0,.013,.331],[.067,-.005,.317]],.005,12,6);
   head.scale.setScalar(1.075);
-  batch(head);head.add(eyes,awake);awake.visible=false;
+  batch(head);batch(glasses);head.add(eyes,awake,classic,glasses);awake.visible=false;
   const sleep=group(root,-.32,1.33,.08), symbols=[];
   const dream=matte(0xffdfa1,{metalness:.22,emissive:0xe3a24c,emissiveIntensity:.23});
   for(let i=0;i<2;i++){
@@ -101,7 +105,18 @@ export function createSanta(parent) {
     z.rotation.z=.09+i*.11;batch(z);symbols.push(z);
   }
   let wakingAt=null,stirAt=-5;
-  return {root,stir(t){stirAt=t;},sleep(){wakingAt=null;sleep.visible=eyes.visible=true;awake.visible=false;body.position.y=0;},wake(t){wakingAt=t;sleep.visible=false;eyes.visible=false;awake.visible=true;},update(t){
+  const fit=fitting();
+  function dress(bits,finish){
+    const hatChoice=bits&3;
+    classic.visible=hatChoice===0;glasses.visible=!(bits&16);
+    fit('hat',hatChoice,()=>{
+      if(hatChoice!==1&&hatChoice!==2)return;
+      const g=hatChoice===1?cap(head,true):antlers(head);g.position.y=.21;return g;
+    },finish);
+    fit('scarf',bits>>2&3,()=>{const g=scarf(body,bits>>2&3);g.position.set(0,.485,.04);return g;},finish);
+    fit('sack',bits&32,()=>bits&32?sack(body):null,finish);
+  }
+  return {root,dress,stir(t){stirAt=t;},sleep(){wakingAt=null;sleep.visible=eyes.visible=true;awake.visible=false;body.position.y=0;},wake(t){wakingAt=t;sleep.visible=false;eyes.visible=false;awake.visible=true;},update(t){
     const breath=Math.sin(t*1.52);
     if(wakingAt===null){
       body.scale.y=1+.012*breath;const wiggle=Math.max(0,1-(t-stirAt)/1.25);body.rotation.set(-.105,.02,.105+.19*wiggle*Math.sin((t-stirAt)*20));sleep.scale.setScalar(1+wiggle*.8);

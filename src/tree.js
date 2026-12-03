@@ -130,7 +130,28 @@ export function createTree(parent, indoor=false) {
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3)); g.setIndex(indices); g.computeVertexNormals();
-  mesh(root,g,matte(0xffffff,{vertexColors:true,side:T.DoubleSide,roughness:.81}));
+  const foliage=mesh(root,g,matte(0xffffff,{vertexColors:true,side:T.DoubleSide,roughness:.81}));
+  const attribute=g.getAttribute('color'),original=attribute.array.slice();
+  const tint=new T.Color(),light=new T.Color();
+  let previous=0;
+  root.userData.styleNeedles=style=>{
+    if(style===previous)return;
+    previous=style;
+    if(!style)attribute.array.set(original);
+    else{
+      const base=[0,0x366251,0xc06e91,0x985422][style],tipColor=[0,0xf1fbff,0xffd2de,0xffdf83][style];
+      const shade=new T.Color(base),highlight=new T.Color(tipColor);
+      for(let i=0;i<attribute.count;i++){
+        const tone=Math.min(1,original[i*3+1]*5),end=i%4===3;
+        const glint=style===3&&end&&Math.floor(i/4)%13===0;
+        light.copy(highlight).multiplyScalar(glint?2.8:1);
+        tint.copy(shade).lerp(light,end?.8+tone*.2:tone*(style===1?.30:.68)).multiplyScalar(i%4===0?.46:1);
+        attribute.setXYZ(i,tint.r,tint.g,tint.b);
+      }
+    }
+    attribute.needsUpdate=true;
+    if(foliage.material.isMeshStandardMaterial){foliage.material.metalness=style===3?.45:0;foliage.material.roughness=style===3?.33:.81;}
+  };
   root.userData.shell=needleShell(verts);
   return root;
 }

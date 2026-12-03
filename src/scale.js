@@ -10,6 +10,9 @@ export const sizes = {
 export const heroDiameter = sizes.hero*.75;
 export const plinthRadius = heroDiameter/2 + .32*H;
 export const treeTip = 3.72; // Height in the needle artist's local coordinate system.
+export const slimWidth=.76;
+export const secretSize=sizes.gift*.44;
+export const discoveryDistance=2.5*H;
 export const sizeSteps = [.6,.8,1,1.25,1.5];
 export const baubleDiameter = (height,indoor=false)=>height/(indoor?14:22);
 export const topperHeight = height=>height/9;
