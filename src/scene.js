@@ -111,7 +111,9 @@ export function createScene(canvas){
   // A software GL driver can queue several expensive interior frames before
   // finishing the first. Keep one frame in flight without blocking touch input.
   let fence=null;
-  canvas.addEventListener('webglcontextlost',()=>{fence=null;});
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fence=null;});
+  // iOS can drop the GL context while the share sheet or another app is in front; the village is saved in localStorage, so reload to rebuild it.
+  canvas.addEventListener('webglcontextrestored',()=>location.reload());
   function render(ms){
     if(software&&fence){
       const status=gl.clientWaitSync(fence,0,0);

@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ headless: false, args: ['--use-angle=d3d11','--ignore-gpu-blocklist'] });
+const p = await (await b.newContext({ viewport:{width:390,height:844}, hasTouch:true, isMobile:true })).newPage();
+const errs=[]; p.on('pageerror', e => errs.push(e.message));
+await p.goto('http://localhost:4318/'); await p.waitForTimeout(4000);
+await p.touchscreen.tap(195,718); await p.waitForTimeout(5000);
+let reloaded=false; p.on('load',()=>{reloaded=true;});
+await p.evaluate(()=>{const c=document.querySelector('canvas');const gl=c.getContext('webgl2');const x=gl.getExtension('WEBGL_lose_context');x.loseContext();setTimeout(()=>x.restoreContext(),800);});
+await p.waitForTimeout(4000);
+console.log('reloaded after restore:', reloaded, errs.length?errs:'no page errors');
+await b.close();

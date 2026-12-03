@@ -1,0 +1,16 @@
+import { chromium } from 'playwright';
+const out = process.argv[2];
+const b = await chromium.launch({ args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+const p = await ctx.newPage();
+const errs = []; p.on('console', m => { if (m.type()==='error') errs.push('console: '+m.text()); }); p.on('pageerror', e => errs.push('pageerror: '+e.message));
+const t0 = Date.now();
+await p.goto('http://localhost:4318/'); await p.waitForTimeout(5000);
+await p.screenshot({ path: out+'/g-0-first.png' });
+await p.touchscreen.tap(195, 718); await p.waitForTimeout(6000);
+await p.screenshot({ path: out+'/g-1-after-dive.png' });
+await p.touchscreen.tap(195, 420); await p.waitForTimeout(2500);
+await p.screenshot({ path: out+'/g-2-after-guide-tap.png' });
+const html = await p.evaluate(() => ({ title: document.title, robots: document.querySelector('meta[name=robots]')?.content, words: document.body.innerText.trim().slice(0,200) }));
+console.log(JSON.stringify(html)); console.log('elapsed', Date.now()-t0, 'ms'); console.log(errs.join('\n') || 'no errors');
+await b.close();

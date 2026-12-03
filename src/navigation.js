@@ -8,7 +8,7 @@ export function navigation(camera){
   function resize(aspect){
     camera.aspect=aspect;camera.fov=43;camera.updateProjectionMatrix();
     const fit=Math.tan(T.MathUtils.degToRad(camera.fov/2))*Math.min(aspect,1);
-    const old=overviewDist;overviewDist=Math.max(11.7/aspect,10.9)/Math.tan(camera.fov*Math.PI/360);globeDist=16.55/Math.sin(Math.atan(fit));
+    const old=overviewDist;overviewDist=Math.max(13.8/aspect,10.9)/Math.tan(camera.fov*Math.PI/360);globeDist=16.55/Math.sin(Math.atan(fit));
     if(!initialized||mode==='globe'){dist=range=globeDist;focus.set(0,7.3,0);target.copy(focus);initialized=true;}
     else if(old&&range>old*.7){range*=overviewDist/old;dist=range;}
   }
