@@ -11,9 +11,9 @@ export function getStarSocket() {
   return active.root ? active.root.localToWorld(p) : p;
 }
 
-export function createTree(parent) {
+export function createTree(parent, indoor=false) {
   const root=group(parent), random=rng(2512);
-  active.root=root; active.sockets=[];
+  if(!indoor){active.root=root; active.sockets=[];}
   contact(root,0,.038,0,2.45,1.7,.5);
   const pot=wood(0x855348);
   lathe(root,pot,[[0,.045],[.31,.045],[.35,.085],[.38,.41],[.39,.44],[.39,.48],[.33,.48],[.32,.43]]);
@@ -44,7 +44,7 @@ export function createTree(parent) {
       const length=radius*(.85+.24*random()), drop=.14+radius*.18;
       const stagger=(random()-.5)*.167, lift=(random()-.5)*.17;
       const at=t=>radial.clone().multiplyScalar(length*t).setY(h+stagger-drop*Math.sin(t*Math.PI*.68)+(.075+lift)*t*t);
-      if(j%2===0 && i%2===0) active.sockets.push(at(.98));
+      if(!indoor && j%2===0 && i%2===0) active.sockets.push(at(.98));
       const baseColor=greens[Math.floor(random()*greens.length)];
       for(let k=0;k<10;k++) {
         const t=.08+.09*k, base=at(t);
@@ -53,7 +53,7 @@ export function createTree(parent) {
           const end=base.clone().addScaledVector(cross,sign*reach).addScaledVector(radial,reach*1.02);
           end.y+=reach*(.17+random()*.54);
           needle(base,end,.021+.026*radius,baseColor,.54+.48*t);
-          for(let m=0;m<6;m++) {
+          for(let m=0;m<6;m+=indoor?2:1) {
             const f=m/6, joint=base.clone().lerp(end,f);
             for(const s of [-1,1]) {
               const len=(.055+.08*radius)*(1-.42*f)*(.8+.35*random());
@@ -68,7 +68,7 @@ export function createTree(parent) {
     }
   }
   // Short upright shoots fill the space between the drooping mature whorls.
-  for(let i=0;i<1080;i++){
+  for(let i=0;i<(indoor?340:850);i++){
     const f=random(),y=.88+2.65*f,a=tau*random(),r=(1-f)*(.15+.43*random())+.01;
     const base=V(r*Math.cos(a),y,r*Math.sin(a)),s=(1-.68*f)*(.13+.17*random());
     for(let k=0;k<8;k++){const turn=a+(k-3.5)*.28,len=s*(.77+.22*random());

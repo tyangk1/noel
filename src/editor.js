@@ -1,0 +1,242 @@
+import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {group,matte,batch} from './craft.js';
+import {toy} from './toys.js';
+import {state,onChange,edit} from './state.js';
+import {palette,family,scales} from './catalog.js';
+
+const up=new T.Vector3(0,1,0),front=new T.Vector3(0,0,1),v=a=>new T.Vector3(...a);
+const clamp=T.MathUtils.clamp;
+export function decoration(scene,village,camera,canvas,finish){
+  const {surfaces}=village,ray=new T.Raycaster(),models=new Map(),built=new Map(),anchors=new Map(),drawn=group(scene);
+  let visibleInstances=[],strokes=[],preview=null,previewKind='';
+  const strokeCache=new Map();
+  const active=o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;};
+  function template(kind,colour){
+    const key=kind+colour;if(!models.has(key)){const root=toy(kind,colour);batch(root);finish?.(root);root.updateMatrixWorld(true);models.set(key,root);}
+    return models.get(key);
+  }
+  function coordinates(x,y){
+    const r=canvas.getBoundingClientRect();
+    ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),camera);
+  }
+  function hit(x,y,ignore){
+    coordinates(x,y);
+    const colliders=[...surfaces.values()].filter(s=>active(s.anchor)&&(ignore==null||s.item!==ignore)).map(s=>s.object);
+    const first=ray.intersectObjects(colliders,false)[0];if(!first)return null;
+    const surface=first.object.userData.surface,worldNormal=first.face.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(first.object.matrixWorld));
+    return {surface,point:first.point,normal:worldNormal,distance:first.distance};
+  }
+  function pick(x,y){
+    coordinates(x,y);
+    const i=ray.intersectObjects(visibleInstances.filter(o=>active(o)),false)[0];
+    if(!i)return null;
+    const cover=hit(x,y);
+    if(cover&&cover.distance<i.distance-.12&&cover.surface.item!==i.object.userData.ids[i.instanceId])return null;
+    return i.object.userData.ids[i.instanceId];
+  }
+  function valid(kind,h){
+    if(!h)return false;const f=family(kind),type=h.surface.type;
+    if(f==='toppers'||f==='ornaments')return type==='tree';
+    if(kind==='paint')return !!h.surface.paint;
+    if(f==='props'){
+      if(kind==='wreath'||kind==='stocking')return h.normal.y<.65;
+      if(kind==='skates')return type==='pond';
+      return h.normal.y>.52;
+    }return true;
+  }
+  function placement(kind,h,colour,size=2,rotation=0){
+    const {surface:s}=h;const anchor=s.anchor;
+    const p=anchor.worldToLocal(h.point.clone()),n=h.normal.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(anchor.matrixWorld).transpose()).normalize();
+    if(family(kind)==='toppers'){p.set(0,s.tip,0);n.copy(up);}
+    return {kind,colour,size,rotation,parent:s.id,position:p.toArray(),normal:n.toArray()};
+  }
+  function matrix(o){
+    const surface=surfaces.get(o.parent);if(!surface)return new T.Matrix4();
+    const anchor=surface.anchor,p=anchor.localToWorld(v(o.position));
+    const normal=v(o.normal).applyNormalMatrix(new T.Matrix3().getNormalMatrix(anchor.matrixWorld));
+    const f=family(o.kind),size=scales[o.size],obj=new T.Object3D();
+    let scale=size;
+    if(f==='ornaments'){scale*=o.parent==='square-fir'?1.85:1.16;p.addScaledVector(normal,.13*scale);obj.rotation.y=Math.atan2(normal.x,normal.z);}
+    if(f==='toppers'){scale*=o.parent==='square-fir'?3.8:2.35;p.y+=.17*scale;obj.rotation.y=.15;}
+    if(f==='props'){
+      if(['wreath','stocking'].includes(o.kind)){obj.quaternion.setFromUnitVectors(front,normal);p.addScaledVector(normal,.08);}
+      else{obj.quaternion.setFromUnitVectors(up,normal);p.addScaledVector(normal,.006);}
+    }
+    if(['wreath','stocking'].includes(o.kind))obj.rotateZ(o.rotation*Math.PI/6);else obj.rotateY(o.rotation*Math.PI/6);
+    obj.position.copy(p);obj.scale.setScalar(scale);obj.updateMatrix();return obj.matrix;
+  }
+  function registerProp(item,m){
+    if(family(item.kind)!=='props')return;
+    const host=surfaces.get(item.parent).anchor,root=group(host);host.matrixWorld.clone().invert().multiply(m).decompose(root.position,root.quaternion,root.scale);root.updateWorldMatrix(true,true);
+    const id='@'+item.id;let surf;
+    if(item.kind==='pine')surf=village.treeSurface(id,root,.65,.27,2.2);
+    else{
+      const bounds=new T.Box3().setFromObject(template(item.kind,item.colour)),center=bounds.getCenter(new T.Vector3()),dim=bounds.getSize(new T.Vector3());
+      surf=village.surface(id,'prop',root,propBox,center.toArray(),dim.toArray());
+    }
+    surf.item=item.id;surf.host=item.parent;anchors.set(id,root);root.updateMatrixWorld(true);
+  }
+  const propBox=new T.BoxGeometry(1,1,1);
+  const wireMat=matte(0x6b6850),hollyMat=matte(0x326755),snowMat=matte(0xfdfaff);
+  const bulbs=new Map(),animated=[];
+  function bulbMaterial(mode,i,col){
+    const c=mode==='rainbow'?['#ffc87d','#fb6777','#8edbaa','#8fbcff'][i%4]:mode==='warm'?'#ffda95':palette[col];
+    const phase=mode==='chase'?i%6:mode==='twinkle'?i%3:0,key=mode+c+phase;
+    if(!bulbs.has(key)){const m=matte(c,{emissive:c,emissiveIntensity:1.9,roughness:.30});bulbs.set(key,m);if(mode==='chase'||mode==='twinkle')animated.push([m,mode,phase]);}
+    return bulbs.get(key);
+  }
+  const pip=new T.SphereGeometry(1,9,6);
+  function strokeModel(s){
+    const surface=surfaces.get(s.parent);if(!surface||s.points.length<2)return;
+    const root=group(surface.anchor),p=s.points.map(v),curve=new T.CatmullRomCurve3(p,false,'centripetal');
+    const unit=surface.anchor.getWorldScale(new T.Vector3()).length()/Math.sqrt(3);
+    const length=curve.getLength()*unit;
+    const snowy=s.kind==='powder',leaves=s.kind==='holly',tinsel=s.kind==='tinsel',beads=s.kind==='beads';
+    const rad=(snowy?.103:tinsel?.066:leaves?.039:.019)/unit;
+    const tint=matte(palette[s.colour]),line=new T.Mesh(new T.TubeGeometry(curve,clamp(Math.ceil(length*8),3,320),rad,6,false),snowy?snowMat:leaves?hollyMat:tinsel?tint:wireMat);root.add(line);
+    const groups=new Map(),count=clamp(Math.ceil(length/(snowy?.13:tinsel?.07:.20)),2,220),dummy=new T.Object3D();
+    for(let i=0;i<count;i++){
+      dummy.position.copy(curve.getPointAt(i/(count-1)));dummy.rotation.set(.3,i*2.4,i*.8);
+      const r=(snowy?.14:tinsel?.087:leaves?.095:beads?.068:.053)/unit;
+      dummy.scale.set(r,snowy?r*.55:leaves?r*.53:r*1.16,tinsel?r*.44:r);dummy.updateMatrix();
+      const mat=snowy?snowMat:leaves&&i%4?hollyMat:(leaves||beads||tinsel)?tint:bulbMaterial(s.kind,i,s.colour);
+      if(!groups.has(mat))groups.set(mat,[]);groups.get(mat).push(pip.clone().applyMatrix4(dummy.matrix));
+    }
+    for(const [mat,geos] of groups){const merged=mergeGeometries(geos);root.add(new T.Mesh(merged,mat));geos.forEach(g=>g.dispose());}
+    root.userData.tint=tint;return root;
+  }
+  function removeStroke(o){if(!o)return;o.removeFromParent();o.traverse(n=>n.geometry?.dispose());o.userData.tint.dispose();}
+  function refresh(){
+    for(const [id,o] of anchors){surfaces.delete(id);o.removeFromParent();}anchors.clear();
+    for(const o of visibleInstances){o.dispose();o.removeFromParent();}visibleInstances=[];
+    const sets=new Map(),pending=state.items.slice();
+    // Resolve parents first, including gifts stacked on gifts and ornaments on planted trees.
+    for(let pass=0;pending.length&&pass<=state.items.length;pass++){
+      const before=pending.length;
+      for(let j=0;j<pending.length;){const item=pending[j],s=surfaces.get(item.parent);if(!s){j++;continue;}
+        const m=matrix(item);registerProp(item,m);let mount=drawn;for(let parent=s.anchor;parent;parent=parent.parent){if([village.cottage.front,village.cottage.roof,village.cottage.interior].includes(parent)){mount=parent;break;}}const key=item.kind+item.colour+'@'+mount.uuid;
+        if(!sets.has(key))sets.set(key,{entries:[],mount});
+        sets.get(key).entries.push([item,m]);pending.splice(j,1);}
+      if(pending.length===before)break;
+    }
+    for(const {entries,mount} of sets.values()){
+      const [first]=entries[0],model=template(first.kind,first.colour),inverse=mount.matrixWorld.clone().invert();
+      model.traverse(part=>{if(!part.isMesh)return;
+        const o=new T.InstancedMesh(part.geometry,part.material,entries.length);o.userData.ids=entries.map(([i])=>i.id);
+        entries.forEach(([,m],i)=>o.setMatrixAt(i,inverse.clone().multiply(m).multiply(part.matrixWorld)));
+        o.castShadow=o.receiveShadow=true;mount.add(o);visibleInstances.push(o);o.computeBoundingSphere();
+      });
+    }
+    const present=new Set(state.strokes);
+    for(const [s,model] of strokeCache){
+      if(!present.has(s)||model.parent!==surfaces.get(s.parent)?.anchor){
+        removeStroke(model);strokeCache.delete(s);
+      }
+    }
+    strokes=state.strokes.map(s=>{
+      if(!strokeCache.has(s)){
+        const model=strokeModel(s);if(model)strokeCache.set(s,model);
+      }
+      return strokeCache.get(s);
+    });
+    for(const s of surfaces.values())if(s.paint){
+      if(!built.has(s.paint))built.set(s.paint,s.paint.color.clone());
+      s.paint.color.copy(built.get(s.paint));
+    }
+    for(const [id,col] of Object.entries(state.paint))surfaces.get(id)?.paint?.color.set(palette[col]);
+    scene.updateMatrixWorld(true);
+  }
+  function dropPreview(){
+    if(preview){preview.removeFromParent();preview.traverse(o=>{if(o.isMesh)o.material.dispose();});preview=null;}
+    previewKind='';
+  }
+  function ghost(kind,colour,x,y,id){
+    const h=hit(x,y,id);
+    if(!h){if(preview)preview.visible=false;return false;}
+    if(previewKind!==kind+colour){
+      dropPreview();previewKind=kind+colour;preview=group(scene);preview.matrixAutoUpdate=false;
+      const copy=template(kind,colour).clone(true);
+      copy.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.66;o.material.depthWrite=false;o.castShadow=false;}});
+      preview.add(copy);
+    }
+    const good=valid(kind,h);preview.visible=true;
+    const existing=state.items.find(o=>o.id===id);
+    preview.matrix.copy(matrix(placement(kind,h,colour,existing?.size,existing?.rotation)));preview.matrixWorldNeedsUpdate=true;
+    preview.traverse(o=>{if(o.isMesh&&o.material.emissive)o.material.emissive.setHex(good?0x448e68:0x9c3841);});
+    return good;
+  }
+  function nextId(s){let max=0;s.items.forEach(o=>max=Math.max(max,o.id));return max<65535?max+1:Array.from({length:301},(_,i)=>i+1).find(id=>!s.items.some(o=>o.id===id));}
+  function cascade(s,id){
+    const ids=new Set([id]);for(const n of ids)for(const o of s.items)if(o.parent==='@'+n)ids.add(o.id);
+    s.items=s.items.filter(o=>!ids.has(o.id));s.strokes=s.strokes.filter(o=>!o.parent.startsWith('@')||!ids.has(+o.parent.slice(1)));
+  }
+  function place(kind,colour,h,id){
+    if(!valid(kind,h))return false;
+    const old=state.items.find(o=>o.id===id),data=placement(kind,h,colour,old?.size,old?.rotation);
+    if(id){let parent=data.parent;while(parent.startsWith('@')){if(parent==='@'+id)return false;parent=state.items.find(o=>'@'+o.id===parent)?.parent||'';}}
+    if(!old&&state.items.length+state.strokes.length>=300&&!(family(kind)==='toppers'&&state.items.some(o=>o.parent===data.parent&&family(o.kind)==='toppers')))return false;
+    edit(s=>{
+      if(family(kind)==='toppers')s.items=s.items.filter(o=>o.id===id||family(o.kind)!=='toppers'||o.parent!==data.parent);
+      if(old)Object.assign(old,data);else s.items.push({...data,id:nextId(s)});
+    });return true;
+  }
+  function action(id,what){
+    edit(s=>{const o=s.items.find(i=>i.id===id);if(!o)return;
+      if(what==='delete')cascade(s,id);
+      if(what==='colour')o.colour=(o.colour+1)%12;
+      if(what==='size')o.size=(o.size+1)%5;
+      if(what==='rotate')o.rotation=(o.rotation+1)%12;
+      if(what==='duplicate'&&family(o.kind)!=='toppers'&&s.items.length+s.strokes.length<300){
+        const pos=o.position.slice(),surf=surfaces.get(o.parent);
+        if(surf?.type==='tree'){const a=.31,x=pos[0],z=pos[2];pos[0]=x*Math.cos(a)+z*Math.sin(a);pos[2]=z*Math.cos(a)-x*Math.sin(a);}
+        else pos[0]+=.32; s.items.push({...o,id:nextId(s),position:pos,normal:o.normal.slice()});
+      }
+    });
+  }
+  let lines=[],currentLine=null,eraseSet=new Set();
+  const guides=[];
+  function brush(kind,colour,h){
+    if(!h){currentLine=null;return;}
+    if(kind==='eraser'){
+      state.strokes.forEach((s,i)=>{if(s.kind==='powder'&&s.parent===h.surface.id&&s.points.some(p=>h.surface.anchor.localToWorld(v(p)).distanceTo(h.point)<.7)){eraseSet.add(i);if(strokes[i])strokes[i].visible=false;}});return;
+    }
+    const p=h.surface.anchor.worldToLocal(h.point.clone().addScaledVector(h.normal,.045));
+    const q=p.toArray().map(n=>Math.round(n*100)/100);
+    if(!currentLine||currentLine.parent!==h.surface.id){
+      currentLine={kind,colour,parent:h.surface.id,points:[]};lines.push(currentLine);
+      const guide=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:kind==='powder'?0xffffff:palette[colour]}));
+      h.surface.anchor.add(guide);guides.push(guide);
+    }
+    const line=currentLine;
+    const last=line.points.at(-1);if(last&&v(last).distanceTo(p)<.065)return;
+    if(line.points.length>1){const a=v(line.points.at(-2)),b=v(last),u=b.clone().sub(a).normalize(),w=p.clone().sub(b).normalize();
+      if(u.dot(w)>.988&&a.distanceTo(p)<.65)line.points.pop();}
+    line.points.push(q);
+    const guide=guides.at(-1);guide.geometry.dispose();
+    guide.geometry=new T.BufferGeometry().setFromPoints(line.points.map(v));
+  }
+  function finishBrush(cancel=false){
+    for(const guide of guides){guide.removeFromParent();guide.geometry.dispose();guide.material.dispose();}
+    guides.length=0;currentLine=null;
+    if(!cancel)edit(s=>{s.strokes=s.strokes.filter((_,i)=>!eraseSet.has(i));
+      for(const l of lines){if(s.items.length+s.strokes.length>=300)break;if(l.points.length===1){const p=l.points[0].slice();p[0]+=.04;l.points.push(p);}s.strokes.push(l);}
+    });else strokes.forEach(o=>{if(o)o.visible=true;});
+    lines=[];eraseSet.clear();
+  }
+  function paint(h,colour){
+    if(!h?.surface.paint)return;
+    edit(s=>{
+      // Both faces of a roof (and all boards of a wall) share their finish.
+      let previous;
+      for(const id of Object.keys(s.paint)){
+        if(surfaces.get(id)?.paint===h.surface.paint){previous=s.paint[id];delete s.paint[id];}
+      }
+      s.paint[h.surface.id]=previous===undefined?colour:(previous+1)%palette.length;
+    });
+  }
+  function update(t){for(const [m,mode,phase] of animated)m.emissiveIntensity=mode==='chase'?.48+2.3*Math.max(0,Math.cos(t*4-phase)):1.30+.97*Math.sin(t*2.3+phase*2);}
+  function worldPoint(id){const o=state.items.find(it=>it.id===id);return o?new T.Vector3().setFromMatrixPosition(matrix(o)):null;}
+  onChange(refresh);refresh();
+  return {hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,refresh};
+}

@@ -1,17 +1,12 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#36222a">
-  <title>Merry Christmas</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #36222a; }
-    main { height: 100dvh; position: relative; }
-    main::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 48% 50%, transparent 43%, rgba(39,17,26,.16) 100%); }
-    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  </style>
-</head>
-<body><main><canvas aria-label="A miniature Christmas room with a bare fir tree, a sleeping Santa and a tray of ornaments"></canvas></main><script type="module" src="./src/main.js"></script></body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#101e2c"><title>Merry Christmas!</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23132230'/%3E%3Cpath d='m16 3 3 9 10 4-10 3-3 10-3-10-10-3 10-4z' fill='%23e8c786'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css"></head>
+<body><main><canvas id="world" aria-label="Interactive winter village"></canvas><div class="vignette"></div>
+<svg class="frame" aria-hidden="true" width="100%" height="100%"><defs><g id="corner" fill="none" stroke="currentColor"><path d="M0 46V10L10 0h41M5 30V13l8-8h17M2 32l2 5-2 5-2-5zm30-30 5-2 5 2-5 2z"/><path d="m9 9 7 2-5 5z" fill="currentColor" stroke="none"/></g></defs>
+<svg x="0" y="0" width="48" height="48"><use href="#corner"/></svg><svg x="100%" y="0" overflow="visible"><use href="#corner" transform="scale(-1 1)"/></svg><svg x="0" y="100%" overflow="visible"><use href="#corner" transform="scale(1 -1)"/></svg><svg x="100%" y="100%" overflow="visible"><use href="#corner" transform="scale(-1 -1)"/></svg></svg>
+<div id="loader" aria-label="Loading"><i></i></div>
+<header id="top"><div id="soundbox"></div><div class="crest" aria-hidden="true"><i></i><b></b><i></i></div><div id="viewbox"></div></header>
+<div id="entry"></div><div id="history"></div><div id="menu" hidden></div>
+<section id="tools" hidden><div id="drawer" hidden><div id="swatches"></div><div id="tray"></div></div><nav id="categories" aria-label="Decoration tools"></nav></section>
+</main><script type="module" src="./src/main.js"></script></body></html>

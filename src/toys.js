@@ -1,0 +1,150 @@
+import * as T from 'three';
+import {group,mesh,box,cyl,lathe,ring,cord,matte,gold,wood,tau,batch} from './craft.js';
+import {createBauble,createCandyCane,createGingerbread,createStar} from './ornaments.js';
+import {palette} from './catalog.js';
+
+export const cream=matte(0xffebca), snow=matte(0xf6f7ff,{roughness:.79}), pineGreen=matte(0x285f57);
+export const bark=wood(0xe1ae87), dark=matte(0x263946), brass=matte(0xc99550,{metalness:.57,roughness:.34});
+export const berry=matte(0xb6424d), blush=matte(0xf2ae9c), ember=matte(0xffdc9b,{emissive:0xffb658,emissiveIntensity:1.45});
+const orb=new T.SphereGeometry(1,16,12);
+export function bead(p,m,x,y,z,a,b=a,c=a){const o=mesh(p,orb,m,x,y,z);o.scale.set(a,b,c);return o;}
+export function beam(p,m,a,b,width,depth=width){
+  const v=new T.Vector3(...a),w=new T.Vector3(...b),mid=v.clone().lerp(w,.5);
+  const obj=box(p,m,...mid.toArray(),width,v.distanceTo(w),depth);
+  obj.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),w.sub(v).normalize());return obj;
+}
+export function fir(p,h=1,far=false){
+  const root=group(p);cyl(root,bark,0,h*.18,0,h*.062,h*.081,h*.36,12);
+  // Scalloped skirts have sagging tips and a second, shorter blanket of snow.
+  for(let k=0;k<4;k++)for(const cap of [false,true]){
+    const radius=h*(.30-k*.055)*(cap?.88:1), y=h*(.17+k*.17+(cap?.05:0)),height=h*(.37-k*.018);
+    const pts=[],idx=[],n=far?16:48;
+    for(let j=0;j<5;j++)for(let i=0;i<=n;i++){
+      const a=tau*i/n, lobe=.5+.5*Math.cos(8*a+k*1.7),r=radius*[.02,.65,1,.84,.02][j]*(.89+.11*lobe);
+      pts.push(r*Math.cos(a),y+height*[1,.34,0,-.016,-.035][j]-(j===2||j===3?lobe*h*.039:0),r*Math.sin(a));
+      if(j&&i){const b=j*(n+1)+i;idx.push(b-n-2,b-1,b,b-n-2,b,b-n-1);}
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setIndex(idx);geo.computeVertexNormals();
+    // Profiles wind from their apex down to the rim.
+    const ix=geo.index.array;for(let j=0;j<ix.length;j+=3)[ix[j],ix[j+2]]=[ix[j+2],ix[j]];
+    geo.computeVertexNormals();mesh(root,geo,cap?snow:pineGreen);
+  }
+  return root;
+}
+export function lantern(p,x,y,z,s=1){
+  const g=group(p,x,y,z);g.scale.setScalar(s);
+  cyl(g,dark,0,.08,0,.27,.21,.16,6);
+  cyl(g,ember,0,.40,0,.255,.19,.52,6);
+  for(let i=0;i<6;i++){const a=i*tau/6;beam(g,brass,[.19*Math.sin(a),.13,.19*Math.cos(a)],[.26*Math.sin(a),.69,.26*Math.cos(a)],.03);}
+  cyl(g,dark,0,.70,0,.31,.275,.08,6);cyl(g,dark,0,.84,0,.058,.33,.25,6);bead(g,brass,0,1.0,0,.064);return g;
+}
+export function lamp(p){
+  const g=group(p);
+  lathe(g,dark,[[.22,0],[.23,.09],[.17,.15],[.14,.25],[.09,.33],[.065,1.85],[.12,1.91],[.12,1.98]]);
+  for(const y of [.13,.33,1.65,1.89])cyl(g,brass,0,y,0,y<.2?.19:.10,y<.2?.19:.10,.047,16);
+  lantern(g,0,1.94,0,.80);return g;
+}
+function giftBox(g,m,x,y,z,s){
+  box(g,m,x,y+s*.39,z,s,s*.78,s,.034);
+  box(g,m,x,y+s*.79,z,s*1.055,s*.13,s*1.055,.025);
+  for(const rot of [0,Math.PI/2])box(g,brass,x,y+s*.43,z,s*.16,s*.87,s*1.061,.005).rotation.y=rot;
+  for(const sign of [-1,1]){const loop=ring(g,brass,x+sign*s*.12,y+s*.94,z,s*.127,s*.028);loop.scale.y=.64;loop.rotation.z=sign*.45;}
+}
+function snowman(p,m){
+  bead(p,snow,0,.38,0,.49,.42,.44);bead(p,snow,0,.94,.015,.345,.32,.32);
+  for(const x of [-.114,.114])bead(p,dark,x,1.01,.306,.032);
+  for(const x of [-.17,.17])bead(p,blush,x,.94,.27,.062,.038,.02);
+  const nose=cyl(p,matte(0xe28741),0,.96,.37,.006,.055,.18,12);nose.rotation.x=Math.PI/2;
+  for(const y of [.36,.56])bead(p,dark,0,y,.437,.037);
+  cyl(p,m,0,.704,0,.31,.34,.113,32);box(p,m,.18,.55,.29,.13,.32,.07,.029).rotation.z=.18;
+  cyl(p,dark,0,1.216,0,.36,.36,.052,32);cyl(p,m,0,1.35,0,.223,.246,.25,28);
+  for(const sign of [-1,1]){beam(p,bark,[sign*.40,.5,.015],[sign*.70,.81,.09],.046);beam(p,bark,[sign*.58,.69,.06],[sign*.61,.84,.02],.033);}
+}
+export function bird(p,m=berry){
+  bead(p,m,0,.16,0,.21,.17,.15);bead(p,m,.12,.29,0,.13);bead(p,cream,.153,.224,.068,.084,.078,.073);
+  bead(p,bark,-.038,.19,.124,.132,.076,.043);bead(p,dark,.193,.316,.089,.019);
+  const bill=cyl(p,brass,.257,.279,0,.003,.048,.12,8);bill.rotation.z=-Math.PI/2;
+  bead(p,m,-.204,.197,0,.14,.044,.054).rotation.z=-.31;
+  for(const x of [-.05,.06])beam(p,brass,[x,.02,.012],[x,.085,0],.018);
+}
+function flake(p,m){
+  for(let i=0;i<6;i++){const arm=group(p);arm.rotation.z=i*tau/6;beam(arm,m,[0,0,0],[0,.23,0],.025);
+    for(const s of [-1,1])beam(arm,m,[0,.12,0],[s*.064,.184,0],.022);}
+}
+function sled(p,m){
+  for(const x of [-.31,.31]){
+    cord(p,brass,[[x,.09,-.65],[x,.06,.36],[x,.09,.59],[x,.27,.74],[x,.34,.69]],.041,18);
+    for(const z of [-.38,.35])beam(p,bark,[x,.09,z],[x,.29,z],.06);
+  }
+  for(let i=-1;i<=1;i++)box(p,m,i*.222,.32,0,.204,.094,1.15,.035);
+  cord(p,cream,[[-.31,.28,.69],[0,.09,1],[.31,.28,.69]],.018,16);
+}
+export function toy(kind,colour=0){
+  const g=group(),m=matte(palette[colour],{roughness:.48}), attach=obj=>g.add(obj);
+  switch(kind){
+    case 'bauble':case 'onion':case 'drop':case 'glitter':case 'matte':{
+      const b=createBauble(palette[colour]);attach(b);
+      if(kind==='onion'||kind==='drop'){
+        b.children[0].geometry=b.children[0].geometry.clone();
+        const geom=b.children[0].geometry,pos=geom.attributes.position;
+        for(let i=0;i<pos.count;i++){const y=pos.getY(i),r=kind==='onion'?1-.36*y:.90-.48*y;pos.setXYZ(i,pos.getX(i)*r,y*(kind==='drop'?1.4:1.14),pos.getZ(i)*r);}geom.computeVertexNormals();
+      }
+      if(kind==='matte'){b.children[0].material.roughness=.94;b.children[0].material.clearcoat=0;}
+      if(kind==='glitter')for(let i=0;i<42;i++){const y=1-2*i/42,r=Math.sqrt(1-y*y);bead(g,brass,.202*r*Math.cos(i*2.4),y*.216,.202*r*Math.sin(i*2.4),.013);}
+      break;}
+    case 'cane':{const b=createCandyCane();b.children[0].material.color.set(palette[colour===0?3:colour]);attach(b);break;}
+    case 'cookie':{const b=createGingerbread();b.children.filter(o=>o.material?.color.getHex()===0xb92b36).forEach(o=>o.material=m);attach(b);break;}
+    case 'bird':bird(g,m);break;
+    case 'cone':for(let i=0;i<27;i++){const y=i/26,r=.105*Math.sin(Math.PI*y);bead(g,i%4?bark:m,Math.cos(i*2.4)*r,y*.40-.20,Math.sin(i*2.4)*r,.073,.076,.071);}break;
+    case 'flake':case 'snowStar':flake(g,kind==='snowStar'?ember:m);break;
+    case 'bell':lathe(g,m,[[.022,.16],[.10,.12],[.114,.02],[.136,-.069],[.174,-.12],[.17,-.14],[.14,-.14]]);bead(g,brass,0,-.13,0,.047);break;
+    case 'hat':lathe(g,m,[[.15,-.10],[.135,-.02],[.09,.088],[.019,.19]]);bead(g,cream,0,.19,0,.05);cyl(g,cream,0,-.10,0,.16,.16,.065);break;
+    case 'icicle':lathe(g,m,[[.001,-.3],[.056,-.03],[.082,.13],[.034,.18]]);break;
+    case 'parcel':giftBox(g,m,0,-.13,0,.32);break;
+    case 'goldStar':case 'silverStar':{const s=createStar();if(kind==='silverStar')s.traverse(o=>{if(o.isMesh)o.material=matte(0xd8e8fc,{metalness:.72,roughness:.22});});attach(s);break;}
+    case 'snowmanS':case 'snowmanL':case 'snowman':snowman(g,m);g.scale.setScalar(kind==='snowmanS'?.66:kind==='snowmanL'?1.38:1);break;
+    case 'giftLarge':case 'gifts':giftBox(g,m,-.20,0,0,.72);giftBox(g,pineGreen,.37,0,.23,.42);giftBox(g,berry,-.18,.635,0,.41);if(kind==='giftLarge')g.scale.setScalar(1.5);break;
+    case 'lamp':attach(lamp());break;
+    case 'bench':for(const x of [-.55,.55]){for(const z of [-.22,.2])box(g,dark,x,.22,z,.09,.44,.09);box(g,dark,x,.57,-.22,.08,.82,.08);}
+      for(let i=-1;i<=1;i++)box(g,bark,0,.44,i*.18,1.5,.095,.15,.025);
+      for(const y of [.73,.93])box(g,m,0,y,-.22,1.5,.15,.09,.025);break;
+    case 'sled':sled(g,m);break;
+    case 'deer':{
+      const fur=matte(0xb8794f);bead(g,fur,0,.56,0,.31,.29,.47);bead(g,fur,0,.99,.36,.28,.30,.25);bead(g,cream,0,.90,.55,.19,.128,.14);bead(g,m,0,.95,.676,.065);
+      for(const s of [-1,1]){bead(g,dark,s*.137,1.02,.561,.032);bead(g,fur,s*.25,1.15,.32,.12,.073,.06).rotation.z=s*.42;
+        for(const z of [-.23,.22])cyl(g,fur,s*.166,.22,z,.076,.056,.42,12);
+        beam(g,bark,[s*.14,1.22,.32],[s*.25,1.57,.28],.043);beam(g,bark,[s*.21,1.43,.29],[s*.36,1.50,.28],.043);}break;}
+    case 'bakery':box(g,bark,0,.35,0,.79,.7,.66,.055);for(const s of [-1,1])box(g,snow,s*.23,.80,0,.57,.10,.81,.035).rotation.z=-s*.55;box(g,m,0,.23,.34,.27,.44,.04,.055);
+      for(const x of [-.25,.25])box(g,ember,x,.38,.34,.15,.20,.04,.025);break;
+    case 'arch':for(const s of [-1,1]){const cane=createCandyCane();cane.scale.set(s*5,5,5);cane.position.set(-s*.38,1.14,0);attach(cane);}break;
+    case 'pine':fir(g,2.2);break;
+    case 'lantern':lantern(g,0,0,0);break;
+    case 'wreath':ring(g,pineGreen,0,0,0,.29,.09);for(let i=0;i<12;i++)bead(g,i%3?m:brass,.30*Math.cos(i*tau/12),.30*Math.sin(i*tau/12),.083,.041);break;
+    case 'stocking':bead(g,m,0,-.08,0,.13,.22,.078);bead(g,m,-.066,-.23,.01,.18,.10,.084);box(g,cream,0,.113,0,.31,.12,.17,.032);break;
+    case 'candles':for(let i=0;i<3;i++){const h=.31+i*.14;cyl(g,i===1?m:cream,(i-1)*.18,h/2,0,.075,.081,h,16);bead(g,ember,(i-1)*.18,h+.05,0,.027,.068,.027);}break;
+    case 'mail':box(g,bark,0,.55,0,.12,1.1,.12);box(g,m,0,1.10,0,.48,.36,.56,.13);box(g,brass,0,1.12,.287,.22,.028,.017);box(g,snow,0,1.28,0,.43,.07,.49,.03);break;
+    case 'skates':for(const s of [-1,1]){bead(g,cream,s*.17,.19,.05,.12,.13,.24);box(g,m,s*.17,.31,-.05,.22,.29,.22,.06);box(g,brass,s*.17,.055,.04,.027,.08,.46,.012);}break;
+    case 'paint':cyl(g,m,0,.15,0,.19,.17,.30);ring(g,brass,0,.31,0,.16,.019);break;
+    case 'eraser':box(g,blush,0,.09,0,.43,.18,.24,.05);break;
+    case 'powder':bead(g,snow,0,0,0,.26,.12,.20);for(const x of [-.12,.12])bead(g,snow,x,.09,0,.12);break;
+    default:{
+      const chain=['beads','holly','tinsel'].includes(kind);
+      const path=Array.from({length:17},(_,i)=>[(i-8)*.046,.11*Math.cos(i*Math.PI/8),.045*Math.sin(i*.6)]);
+      cord(g,chain?pineGreen:brass,path,kind==='tinsel'?.05:.016,24);
+      path.filter((_,i)=>i%2===0).forEach(([x,y,z],i)=>bead(g,chain?(kind==='holly'&&i%3?pineGreen:m):kind==='rainbow'?[ember,berry,pineGreen][i%3]:ember,x,y-.025,z,.044,.06,.044));}
+  }
+  if(colour!==0){
+    if(kind==='lamp'||kind==='lantern'||kind==='pine'){
+      const accent=kind==='pine'?pineGreen:dark;
+      g.traverse(o=>{if(o.material===accent)o.material=m;});
+    }else if(kind==='goldStar'||kind==='silverStar'||kind==='snowStar'){
+      const tint=matte(palette[colour],kind==='snowStar'
+        ?{emissive:palette[colour],emissiveIntensity:1.4}
+        :{metalness:.75,roughness:.25});
+      g.traverse(o=>{if(o.isMesh)o.material=tint;});
+    }else if(kind==='arch'){
+      g.traverse(o=>{if(o.material?.map){o.material=o.material.clone();o.material.color.set(palette[colour]);}});
+    }
+  }
+  return g;
+}

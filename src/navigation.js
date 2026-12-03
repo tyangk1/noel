@@ -1,0 +1,61 @@
+import * as T from 'three';
+const clamp=T.MathUtils.clamp, V=(...xyz)=>new T.Vector3(...xyz);
+export function navigation(camera){
+  const overview=V(0,1.3,0), target=overview.clone(),focus=target.clone();
+  let yaw=.12,angle=yaw,pitch=.19,tilt=pitch,dist=100,range=100,mode='globe',flight=null;
+  let overviewDist,globeDist,initialized=false;
+  function resize(aspect){
+    camera.aspect=aspect;camera.fov=43;camera.updateProjectionMatrix();
+    const fit=Math.tan(T.MathUtils.degToRad(camera.fov/2))*Math.min(aspect,1);
+    const old=overviewDist;overviewDist=14.35/fit;globeDist=16.55/Math.sin(Math.atan(fit));
+    if(!initialized||mode==='globe'){dist=range=globeDist;focus.set(0,7.3,0);target.copy(focus);initialized=true;}
+    else if(old&&range>old*.7){range*=overviewDist/old;dist=range;}
+  }
+  function fly(point,d,a,p,duration,finish){
+    flight={from:focus.clone(),to:point.clone(),d0:dist,d1:d,a0:angle,a1:angle+Math.atan2(Math.sin(a-angle),Math.cos(a-angle)),p0:tilt,p1:p,age:0,duration,finish};
+    target.copy(point);range=d;yaw=flight.a1;pitch=p;
+  }
+  function home(instant=false){mode='world';fly(overview,overviewDist,.12,.77,instant?.001:1.05);}
+  function enter(skip=false){
+    if(mode==='entering'||skip){home(true);return;}
+    mode='entering';fly(V(0,4.1,1.3),8,.12,.24,1.24,()=>{mode='entering';fly(overview,overviewDist,.12,.77,1.24,()=>{mode='world';});});
+  }
+  function interrupt(){
+    if(flight){flight=null;target.copy(focus);range=dist;yaw=angle;pitch=tilt;}
+    mode='world';
+  }
+  function orbit(dx,dy){interrupt();yaw-=dx*.008;pitch=clamp(pitch+dy*.006,.075,1.46);}
+  function pan(dx,dy,height){
+    interrupt();const unit=2*dist*Math.tan(camera.fov*Math.PI/360)/height;
+    target.x+=unit*(-Math.cos(yaw)*dx-Math.sin(yaw)*dy);target.z+=unit*(Math.sin(yaw)*dx-Math.cos(yaw)*dy);
+    const r=Math.hypot(target.x,target.z);if(r>13.25){target.x*=13.25/r;target.z*=13.25/r;}
+  }
+  function zoom(factor,pivot){
+    interrupt();range=clamp(range*factor,.3,globeDist*1.12);
+    if(pivot&&factor<1){
+      target.lerp(pivot,1-factor);
+      const radius=Math.hypot(target.x,target.z);
+      if(radius>13.25){target.x*=13.25/radius;target.z*=13.25/radius;}
+    }
+    if(range>overviewDist){const f=clamp((range-overviewDist)/(globeDist*1.08-overviewDist),0,1);target.lerp(V(0,7.3,0),f);pitch=T.MathUtils.lerp(pitch,.19,f);}
+  }
+  function focusOn(point,d=3.0,opts={}){
+    mode='world';fly(point,d,opts.yaw??yaw,opts.pitch??.32,opts.duration??.82);
+  }
+  function update(dt){
+    if(flight){
+      const f=flight;f.age+=dt;const k=clamp(f.age/f.duration,0,1),e=k*k*(3-2*k);
+      focus.lerpVectors(f.from,f.to,e);dist=Math.exp(T.MathUtils.lerp(Math.log(f.d0),Math.log(f.d1),e));
+      angle=T.MathUtils.lerp(f.a0,f.a1,e);tilt=T.MathUtils.lerp(f.p0,f.p1,e);
+      if(k===1){flight=null;f.finish?.();}
+    }else{const k=1-Math.exp(-dt*14);focus.lerp(target,k);dist=T.MathUtils.lerp(dist,range,k);angle=T.MathUtils.lerp(angle,yaw,k);tilt=T.MathUtils.lerp(tilt,pitch,k);}
+    camera.position.set(focus.x+dist*Math.cos(tilt)*Math.sin(angle),Math.max(.20,focus.y+dist*Math.sin(tilt)),focus.z+dist*Math.cos(tilt)*Math.cos(angle));
+    if(mode==='world'&&dist<22){
+      const center=V(0,6.2,0),offset=camera.position.clone().sub(center),r=offset.length();
+      if(r>15.25){const blend=1-T.MathUtils.smoothstep(dist,12,22);camera.position.lerp(center.add(offset.multiplyScalar(15.25/r)),blend);}
+    }
+    camera.lookAt(focus);camera.updateMatrixWorld();
+  }
+  return {resize,home,enter,orbit,pan,zoom,focusOn,update,focus,get flying(){return !!flight;},get mode(){return mode;},get distance(){return dist;},
+    get overview(){return overviewDist;},get glass(){return mode==='globe'?1:T.MathUtils.smoothstep(dist,overviewDist*1.015,globeDist*.998);}};
+}

@@ -16,7 +16,7 @@ export function group(parent, x = 0, y = 0, z = 0) {
 export function texture(width, height, paint, repeat = false) {
   const c = document.createElement('canvas');
   c.width = width; c.height = height;
-  paint(c.getContext('2d'), width, height);
+  paint(c.getContext('2d',{willReadFrequently:true}), width, height);
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
@@ -98,7 +98,7 @@ export function batch(p) {
   p.updateWorldMatrix(true,true);
   const inverse=p.matrixWorld.clone().invert(), buckets=new Map();
   p.traverse(o=>{
-    if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent) return;
+    if (!o.visible || !o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent) return;
     const key=o.material.uuid+o.castShadow+o.receiveShadow+Object.keys(o.geometry.attributes).sort().join(',');
     if (!buckets.has(key)) buckets.set(key,[]);
     buckets.get(key).push(o);
@@ -106,7 +106,9 @@ export function batch(p) {
   for (const objects of buckets.values()) {
     if (objects.length<2) continue;
     const geos=objects.map(o=>{
-      const g=o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const g=o.geometry.clone();
+      if(!g.index){const count=g.attributes.position.count,idx=count>65535?new Uint32Array(count):new Uint16Array(count);
+        for(let i=0;i<count;i++)idx[i]=i;g.setIndex(new T.BufferAttribute(idx,1));}
       return g.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld));
     });
     const merged=mergeGeometries(geos);

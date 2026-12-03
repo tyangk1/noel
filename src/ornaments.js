@@ -22,7 +22,7 @@ export function createCandyCane() {
   points.push(V(.095,.091,0));
   const path=new T.CatmullRomCurve3(points), geometry=new T.TubeGeometry(path,70,.037,14,false);
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
-  const c=canvas.getContext('2d');c.fillStyle='#ffefce';c.fillRect(0,0,512,128);
+  const c=canvas.getContext('2d',{willReadFrequently:true});c.fillStyle='#ffefce';c.fillRect(0,0,512,128);
   for(let i=-1;i<12;i++){
     const x=i*51.2;
     for(const [offset,width] of [[0,18],[22,4]]){

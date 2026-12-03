@@ -1,0 +1,84 @@
+import {kinds,family,palette} from './catalog.js';
+
+const empty=()=>({items:[],strokes:[],paint:{},night:true});
+export const state=empty();
+const listeners=new Set(), past=[], future=[];
+const storage='noel-village-2';
+export const onChange=fn=>(listeners.add(fn),()=>listeners.delete(fn));
+export const canUndo=()=>past.length>0;
+export const canRedo=()=>future.length>0;
+export const getPlacedTreeItems=id=>state.items.filter(item=>item.parent===id);
+
+// Signed centimetres, unit normals in signed bytes, shared surface-name dictionary.
+export function serialize(value=state){
+  const bytes=[], byte=n=>bytes.push(n&255), word=n=>{byte(n);byte(n>>8);};
+  const ids=[...new Set([...value.items,...value.strokes].map(o=>o.parent).concat(Object.keys(value.paint)))];
+  const ref=new Map(ids.map((s,i)=>[s,i])), encoder=new TextEncoder();
+  byte(2);byte(+value.night);word(ids.length);
+  for(const id of ids){const chars=encoder.encode(id);byte(chars.length);bytes.push(...chars);}
+  const pos=p=>p.forEach(n=>word(Math.round(n*100)));
+  word(value.items.length);
+  for(const o of value.items){
+    word(o.id);byte(kinds.indexOf(o.kind));byte(o.colour+16*o.size);byte(o.rotation);
+    word(ref.get(o.parent));pos(o.position);o.normal.forEach(n=>byte(Math.round(n*127)));
+  }
+  word(value.strokes.length);
+  for(const s of value.strokes){
+    byte(kinds.indexOf(s.kind));byte(s.colour);word(ref.get(s.parent));word(s.points.length);s.points.forEach(pos);
+  }
+  word(Object.keys(value.paint).length);
+  for(const [id,col] of Object.entries(value.paint)){word(ref.get(id));byte(col);}
+  let chars='';for(const b of bytes)chars+=String.fromCharCode(b);
+  return btoa(chars).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+export function deserialize(code){
+  if(typeof code!=='string'||code.length>300000)throw Error('Invalid village');
+  const data=atob(code.replaceAll('-','+').replaceAll('_','/'));let i=0;
+  const byte=()=>{if(i>=data.length)throw Error('Incomplete village');return data.charCodeAt(i++);};
+  const word=()=>byte()+(byte()<<8),signed=n=>n>32767?n-65536:n;
+  const pos=()=>[signed(word())/100,signed(word())/100,signed(word())/100];
+  if(byte()!==2)throw Error('Unknown village');
+  const v=empty();v.night=!!byte();const names=[];
+  for(let n=word();n--;){const len=byte();names.push(new TextDecoder().decode(Uint8Array.from({length:len},byte)));}
+  const parent=()=>{const s=names[word()];if(!s)throw Error('Unknown surface');return s;};
+  const parents=new Map();
+  for(let n=word();n--;){
+    const id=word(),kind=kinds[byte()],cs=byte(),rotation=byte();
+    if(!['ornaments','props','toppers'].includes(family(kind))||!id||parents.has(id)||cs%16>=palette.length||(cs>>4)>4||rotation>11||v.items.length>=300)throw Error('Invalid item');
+    v.items.push({id,kind,colour:cs%16,size:cs>>4,rotation,parent:parent(),position:pos(),normal:Array.from({length:3},()=>{const b=byte();return (b>127?b-256:b)/127;})});
+    parents.set(id,v.items.at(-1).parent);
+  }
+  for(const [id,surface] of parents){
+    const seen=new Set([id]);let host=surface;
+    while(host.startsWith('@')){
+      const next=Number(host.slice(1));
+      if(!parents.has(next)||seen.has(next))throw Error('Invalid attachment');
+      seen.add(next);host=parents.get(next);
+    }
+  }
+  for(let n=word();n--;){
+    const kind=kinds[byte()],colour=byte(),id=parent(),points=Array.from({length:word()},pos);
+    if(!['lights','garlands','snow'].includes(family(kind))||kind==='eraser'||colour>=palette.length||points.length<2||v.items.length+v.strokes.length>=300)throw Error('Invalid stroke');
+    v.strokes.push({kind,colour,parent:id,points});
+  }
+  for(let n=word();n--;){const id=parent(),colour=byte();if(colour>=palette.length)throw Error('Invalid paint');v.paint[id]=colour;}
+  if(i!==data.length)throw Error('Trailing village data');
+  return v;
+}
+function notify(){
+  try{localStorage.setItem(storage,serialize());}catch{}
+  listeners.forEach(fn=>fn(state));
+}
+export function applyState(value){
+  const next=typeof value==='string'?deserialize(value):deserialize(serialize(value));
+  Object.assign(state,next);past.length=future.length=0;notify();
+}
+export function edit(fn){
+  const before=serialize();fn(state);if(before===serialize())return;
+  past.push(before);if(past.length>75)past.shift();future.length=0;notify();
+}
+function restore(from,to){if(from.length){to.push(serialize());Object.assign(state,deserialize(from.pop()));notify();}}
+export const undo=()=>restore(past,future), redo=()=>restore(future,past);
+export const clear=()=>edit(s=>Object.assign(s,empty(),{night:s.night}));
+export const setNight=night=>edit(s=>{s.night=!!night;});
+try{const saved=localStorage.getItem(storage);if(saved)Object.assign(state,deserialize(saved));}catch{}

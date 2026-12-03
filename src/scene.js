@@ -1,106 +1,125 @@
 import * as T from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createRoom,createTray } from './room.js';
-import { createTree } from './tree.js';
-import { createSanta } from './santa.js';
-import { createCat } from './cat.js';
-import { createGift } from './ornaments.js';
-import { createPost } from './post.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {createPost} from './post.js';
+import {village} from './village.js';
+import {makeGlobe} from './globe.js';
+import {navigation} from './navigation.js';
+import {decoration} from './editor.js';
+import {state,onChange,setNight,getPlacedTreeItems} from './state.js';
+export {setNight,getPlacedTreeItems};
 export {getAttachPoints,getStarSocket} from './tree.js';
-
-let controls;
-export const setLightsOn = value => controls?.lights(Boolean(value));
-export const wakeSanta = () => controls?.wake();
-export const showGift = () => controls?.gift();
-export const snowOutside = value => controls?.snow(Boolean(value));
-
-export function createScene(canvas){
-  const renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance',alpha:false});
-  renderer.outputColorSpace=T.SRGBColorSpace;
-  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.90;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
-  renderer.shadowMap.enabled=true;
-  // r187 aliases the retired PCFSoftShadowMap to its filtered PCF implementation.
-  renderer.shadowMap.type=T.PCFShadowMap;
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.12,65);
-  scene.background=new T.Color(0x976f5a);
-  const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(renderer);
-  const reflections=pmrem.fromScene(studio,.04);
-  scene.environment=reflections.texture;scene.environmentIntensity=.38;
-  studio.dispose();pmrem.dispose();
-
-  const sky=new T.HemisphereLight(0xffe6d2,0x9d7464,.85);scene.add(sky);
-  const key=new T.DirectionalLight(0xffddac,2.45);
-  key.position.set(-3.8,6.5,4.4);key.target.position.set(0,.8,0);
-  key.castShadow=true;key.shadow.mapSize.set(1024,1024);
-  Object.assign(key.shadow.camera,{left:-4.6,right:4.6,top:4.7,bottom:-3.2,near:.3,far:18});
-  key.shadow.bias=-.00022;key.shadow.normalBias=.012;key.shadow.radius=3;
-  scene.add(key,key.target);
-  const fill=new T.DirectionalLight(0xffbf96,.61);fill.position.set(3.6,2.7,3.6);scene.add(fill);
-  const moon=new T.DirectionalLight(0xa9caff,.91);moon.position.set(-1.6,4.7,-1.9);scene.add(moon);
-  const festive=new T.PointLight(0xffc674,0,8);festive.position.set(0,2.8,1.4);scene.add(festive);
-  const room=createRoom(scene),tree=createTree(scene),santa=createSanta(room.chair),cat=createCat(room.chair);
-  santa.root.position.set(-.167,.60,.057);santa.root.rotation.y=.12;
-  cat.root.position.set(.324,.642,.345);cat.root.rotation.y=.27;cat.root.scale.setScalar(1.14);
-  const gift=createGift(.51);scene.add(gift);gift.visible=false;
-  const composer=createPost(renderer,scene,camera);
-  let t=0,mix=0,from=0,to=0,lightStart=-2,giftStart=-1,tray,previousNarrow;
-  controls={
-    lights(on){from=mix;to=Number(on);lightStart=t;},
-    wake(){santa.wake(t);},
-    gift(){if(!gift.visible){giftStart=t;gift.visible=true;}},
-    snow(on){room.snow.visible=on;}
-  };
-  const trays=new Map();
-  function resize(){
-    const width=canvas.clientWidth,height=canvas.clientHeight,aspect=width/Math.max(height,1);
-    const narrow=aspect<.83;
-    if(narrow!==previousNarrow){
-      if(tray)tray.visible=false;
-      if(!trays.has(narrow))trays.set(narrow,createTray(scene,narrow));
-      tray=trays.get(narrow);tray.visible=true;previousNarrow=narrow;
+let live;
+// Match the studio highlights on software WebGL without compiling a separate
+// physical shader for every combination of clear coat, sheen and instancing.
+function softwareFinish(reflection){
+  const materials=new WeakMap();
+  return root=>root.traverse(part=>{
+    const source=part.material;
+    if(!source?.isMeshStandardMaterial)return;
+    if(!materials.has(source)){
+      const polished=source.metalness>.20||source.clearcoat>.4;
+      const m=new T.MeshPhongMaterial({
+        map:source.map,side:source.side,vertexColors:source.vertexColors,
+        specular:polished?0xc2aba3:0x22232a,shininess:polished?52:9,
+        envMap:polished?reflection:null,combine:T.MixOperation,reflectivity:.14,
+        emissiveIntensity:source.emissiveIntensity,
+      });
+      m.color=source.color;m.emissive=source.emissive;materials.set(source,m);
     }
-    room.layout(narrow);
-    tree.position.set(narrow?-.58:-.52,.01,-.12);
-    gift.position.set(tree.position.x+.43,.045,.61);
-    tray.position.set(0,0,narrow?2.55:1.78);
-    tray.scale.setScalar(narrow?.909:1);
-    camera.aspect=aspect;
-    const distance=9.4, viewHeight=narrow?Math.max(6.55,3.80/aspect):Math.max(5.65,5.72/aspect);
-    camera.fov=T.MathUtils.radToDeg(2*Math.atan(viewHeight/(2*distance)));
-    const targetY=narrow?1.84:1.77,pitch=narrow?.29:.235;
-    camera.position.set(0,targetY+distance*Math.sin(pitch),distance*Math.cos(pitch));
-    camera.lookAt(0,targetY,0);camera.updateProjectionMatrix();
-    renderer.setSize(width,height,false);composer.setSize(width,height);
-  }
-  resize();window.addEventListener('resize',resize);
-  let last=null,frames=0,measure=0,stage=0;
-  function quality(dt){
-    if(stage>=2)return;
-    measure+=dt;frames++;
-    if(measure<2.1)return;
-    if(frames/measure<40){
-      const ratio=Math.min(renderer.getPixelRatio(),stage===0?1.5:1);
-      renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);
-      key.shadow.mapSize.setScalar(stage===0?768:512);
-      key.shadow.map?.depthTexture?.dispose();key.shadow.map?.dispose();key.shadow.map=null;resize();stage++;
-    }
-    measure=0;frames=0;
-  }
-  document.addEventListener('visibilitychange',()=>{last=null;measure=0;frames=0;});
-  renderer.setAnimationLoop(ms=>{
-    if(document.hidden)return;
-    const dt=last===null?0:(ms-last)/1000;last=ms;t+=dt;
-    const f=T.MathUtils.smoothstep(t-lightStart,0,1.5);mix=T.MathUtils.lerp(from,to,f);
-    key.intensity=1.26+mix*.64;sky.intensity=.32+mix*.13;
-    festive.intensity=mix*2.6;fill.intensity=.24+mix*.14;
-    scene.environmentIntensity=.21+mix*.09;
-    room.update(t);santa.update(t);cat.update(t);
-    if(gift.visible){
-      const age=t-giftStart;gift.scale.setScalar(.001+.999*T.MathUtils.smoothstep(age,0,.6));
-      gift.userData.lid.rotation.x=-1.75*T.MathUtils.smoothstep(age,.75,1.85);
-    }
-    composer.render();if(dt>0)quality(dt);
+    part.material=materials.get(source);
   });
-  return {scene,camera,tree};
+}
+export const wakeSanta=()=>live?.wake();
+export const showGift=()=>live?.village.gift();
+export const setLightsOn=on=>live?.lights(on);
+export const snowOutside=on=>{live?.village.snow(on);if(on)live?.globe.storm();};
+export const focusOn=object=>live?.focusOn(object);
+export function createScene(canvas){
+  const renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+  const gl=renderer.getContext(),driver=gl.getExtension('WEBGL_debug_renderer_info');
+  const software=driver&&/swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(driver.UNMASKED_RENDERER_WEBGL));
+  if(software)renderer.setPixelRatio(1);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.028,500);
+  const reflection=software?new T.WebGLCubeRenderTarget(64):null;
+  function reflections(){
+    const studio=new RoomEnvironment();
+    if(software)new T.CubeCamera(.1,100,reflection).update(renderer,studio);
+    else{
+      const pmrem=new T.PMREMGenerator(renderer);
+      scene.environment=pmrem.fromScene(studio,.04,.1,100,{size:128}).texture;pmrem.dispose();
+    }
+    studio.dispose();
+  }
+  reflections();canvas.addEventListener('webglcontextrestored',()=>{reflections();renderer.shadowMap.needsUpdate=true;});
+  const sky=new T.HemisphereLight(0xd3e8ff,0x807687,1.25);
+  const key=new T.DirectionalLight(0xffe2bd,2.0);key.castShadow=true;
+  key.shadow.mapSize.setScalar(software?512:1024);Object.assign(key.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:80});
+  key.shadow.bias=-.0003;key.shadow.normalBias=.023;
+  const rim=new T.DirectionalLight(0xa5d7ff,1.52);rim.position.set(-9,9,-8);
+  scene.add(sky,key,key.target,rim);
+  const world=village(scene),globe=makeGlobe(scene),nav=navigation(camera);
+  const finish=software?softwareFinish(reflection.texture):null;
+  finish?.(scene);
+  if(software)scene.add(new T.AmbientLight(0xffe6d1,.72));
+  const editor=decoration(scene,world,camera,canvas,finish),composer=createPost(renderer,scene,camera,software?2:4);
+  if(software)composer.passes[1].enabled=false;
+  let time=0,last=0,slow=0,frames=0,quality=software?3:0,first=true,theme=null,festive=0;
+  function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;nav.resize(w/h);renderer.setSize(w,h,false);composer?.setSize(w,h);}
+  resize();window.addEventListener('resize',resize);
+  function lighting(){
+    const n=state.night;globe.night(n);world.night(n);theme=n;
+    sky.color.setHex(n?0xaccef3:0xfff4e2);sky.groundColor.setHex(n?0x776e86:0xbaa998);sky.intensity=n?.64:1.71;
+    key.color.setHex(n?0xbbcdf2:0xffead1);key.intensity=(n?1.02:2.77)+festive*.48;
+    scene.environmentIntensity=n?.24:.62;rim.intensity=n?.78:.65;document.body.classList.toggle('day',!n);
+  }
+  onChange(()=>{renderer.shadowMap.needsUpdate=true;if(theme!==state.night)lighting();});lighting();
+  function cottage(){
+    world.open(true);nav.focusOn(world.cottagePoint,Math.max(4.6,1.52/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{yaw:world.cottageAngle,pitch:.15});
+  }
+  function focusOn(object){
+    if(typeof object==='number'){const p=editor.worldPoint(object);if(p)nav.focusOn(p,Math.min(nav.distance,2.2));return;}
+    if(object==='cottage'){cottage();return;}
+    const s=typeof object==='string'?world.surfaces.get(object):null;
+    const o=s?.anchor||object;if(!o)return;
+    if(o.isVector3){nav.focusOn(o);return;}
+    if(o.isObject3D){const p=o.getWorldPosition(new T.Vector3());if(s?.type==='tree'){p.y+=s.tip*o.getWorldScale(new T.Vector3()).y*.49;nav.focusOn(p,Math.max(5.8,(s.id==='square-fir'?3.0:1.2)/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{pitch:.22});}
+      else nav.focusOn(p,4);}
+  }
+  const view={scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
+    wake(){world.wake(time);},lights(on){festive=+!!on;lighting();},frame:null};
+  live=view;
+  function render(ms){
+    const elapsed=last?(ms-last)/1000:0;last=ms;const dt=Math.min(elapsed,.16);time+=dt;
+    nav.update(dt);const nearPlane=Math.max(.024,Math.min(2,nav.distance*.023));if(Math.abs(camera.near-nearPlane)>.004){camera.near=nearPlane;camera.updateProjectionMatrix();}const near=nav.focus.distanceTo(world.cottagePoint);
+    if(nav.mode==='world'&&near<3&&nav.distance<18)world.open(true);
+    else if(near>4.6||nav.distance>nav.overview*.86)world.open(false);
+    world.update(time,dt);globe.update(dt,time,nav.glass,camera);editor.update(time);
+    key.target.position.copy(nav.focus);key.position.copy(nav.focus).add(lightOffset);
+    const span=T.MathUtils.clamp(nav.distance*.55,3.2,17);
+    if(Math.abs(key.shadow.camera.right-span)>.2){Object.assign(key.shadow.camera,{left:-span,right:span,top:span,bottom:-span});key.shadow.camera.updateProjectionMatrix();}
+    if(shadowFocus.distanceToSquared(nav.focus)>.035||Math.abs(shadowRange-nav.distance)>.3||time-lastShadow>.4){renderer.shadowMap.needsUpdate=true;shadowFocus.copy(nav.focus);shadowRange=nav.distance;lastShadow=time;}
+    composer.render();view.frame?.();
+    if(first){first=false;document.body.classList.add('ready');}
+    if(elapsed>0&&quality<3){
+      slow+=elapsed;frames++;
+      if(slow>=2.3&&frames>=7){
+        if(frames/slow<32){
+          quality++;const ratio=Math.min(renderer.getPixelRatio(),[0,1.5,1,.85][quality]);
+          renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);
+          key.shadow.mapSize.setScalar(quality===1?768:512);key.shadow.map?.dispose();key.shadow.map=null;
+          if(quality===3){
+            composer.passes[1].enabled=false;
+            for(const buffer of [composer.renderTarget1,composer.renderTarget2]){buffer.samples=2;buffer.dispose();}
+          }
+          renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);composer.setSize(canvas.clientWidth,canvas.clientHeight);
+        }slow=frames=0;
+      }
+    }
+  }
+  const shadowFocus=new T.Vector3();let shadowRange=0,lastShadow=-1;
+  const lightOffset=new T.Vector3(-10,21,14);renderer.setAnimationLoop(render);
+  document.addEventListener('visibilitychange',()=>{last=0;slow=frames=0;renderer.setAnimationLoop(document.hidden?null:render);});
+  return view;
 }

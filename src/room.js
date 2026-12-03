@@ -98,25 +98,25 @@ function framedPrint(parent){
 }
 function garland(parent){
   const g=group(parent), pine=felt(0x254a37),puffs=[],bulbs=[],berries=[],random=rng(919);
-  function height(x){return 4.91+.12*x+.52*(1-Math.cos(x*1.27));}
+  function height(x){return 4.37+.035*x+.26*(1-Math.cos(x*1.24));}
   const pts=[];
-  for(let i=0;i<=90;i++){const x=-8+i*16/90;pts.push([x,height(x),0]);}
+  for(let i=0;i<=90;i++){const x=-3.16+i*6.32/90;pts.push([x,height(x),0]);}
   cord(g,walnut,pts,.025,130);
-  for(let i=0;i<790;i++){const x=-8+16*i/789,a=i*2.399;
+  for(let i=0;i<790;i++){const x=-3.16+6.32*i/789,a=i*2.399;
     puffs.push({pos:[x,height(x)+.065*Math.sin(a),.045*Math.cos(a)],scale:[.095+random()*.05,.018,.04],rot:[a*.4,Math.sin(a)*.31,.67*Math.sin(a)+.12],color:random()>.5?0xb7c69d:0xf1edc1});}
   instances(g,new T.SphereGeometry(1,8,5),pine,puffs);
   for(let i=0;i<33;i++){
-    const x=-7.9+i*.49;for(let j=0;j<3;j++)berries.push({pos:[x+j*.026,height(x)+.02*Math.cos(j*3.1),.07+.019*Math.sin(j)],scale:[.029,.029,.029]});
+    const x=-3.14+i*.195;for(let j=0;j<3;j++)berries.push({pos:[x+j*.026,height(x)+.02*Math.cos(j*3.1),.07+.019*Math.sin(j)],scale:[.029,.029,.029]});
   }
   instances(g,new T.SphereGeometry(1,10,7),matte(0x9a2839,{roughness:.35}),berries);
-  for(const [x,drop,r] of [[-2.67,.48,.08],[.90,.74,.074],[1.43,1.28,.102],[1.77,.64,.057],[3.33,.48,.085]]){
+  for(const [x,drop,r] of [[-2.67,.48,.08],[.90,.74,.074],[1.43,1.28,.102],[1.77,.64,.057],[2.88,.48,.085]]){
     const y=height(x);cord(g,brass,[[x,y,0],[x,y-drop,-.003]],.004,2,5);
     const s=new T.Shape();
     for(let i=0;i<8;i++){const a=i*Math.PI/4,rad=i%2?r*.24:r;
       s[i?'lineTo':'moveTo'](Math.cos(a)*rad,Math.sin(a)*rad*1.45);}
     s.closePath();mesh(g,new T.ExtrudeGeometry(s,{depth:.014,bevelSize:.004,bevelThickness:.004,bevelSegments:2}),gold,x,y-drop-r,0);
   }
-  for(let i=0;i<55;i++){const x=-8+16*i/54;bulbs.push({pos:[x,height(x)-.055+.04*Math.sin(i),.088],scale:[.022,.032,.022]});}
+  for(let i=0;i<55;i++){const x=-3.15+6.30*i/54;bulbs.push({pos:[x,height(x)-.055+.04*Math.sin(i),.088],scale:[.022,.032,.022]});}
   instances(g,new T.SphereGeometry(1,10,6),warmBulb,bulbs);g.position.z=-1.69;
   return g;
 }
@@ -153,23 +153,20 @@ function fireplace(parent) {
   batch(g);g.add(flames);return {root:g,flames};
 }
 export function createRoom(scene){
-  const shell=group(scene), wallMap=wallpaper();wallMap.repeat.set(20,7);
-  box(shell,matte(0xffffff,{map:wallMap}),0,3.52,-2.078,20,7.2,.19);
-  box(shell,panel,0,.58,-1.948,20,1.16,.112);
-  for(const [y,h,d,mat] of [[.10,.2,.20,walnut],[.19,.033,.22,brass],[1.13,.08,.18,panelEdge],[1.20,.085,.24,walnut],[1.25,.022,.22,brass],[5.93,.14,.23,walnut],[5.85,.03,.24,brass]])
-    box(shell,mat,0,y,-1.90,20,h,d);
-  for(let i=-12;i<=12;i++){
+  const shell=group(scene), wallMap=wallpaper();wallMap.repeat.set(6,5);
+  box(shell,matte(0xffffff,{map:wallMap}),0,2.57,-2.078,6.4,5.14,.19);
+  box(shell,panel,0,.58,-1.948,6.4,1.16,.112);
+  for(const [y,h,mat] of [[.10,.2,walnut],[.19,.033,brass],[1.16,.11,panelEdge],[1.25,.027,brass],[5.09,.10,walnut]])
+    box(shell,mat,0,y,-1.90,6.4,h,.19);
+  for(let i=-3;i<=3;i++){
     const x=i*.89;
-    for(const xx of [x-.37,x+.37])box(shell,panelEdge,xx,.657,-1.87,.028,.78,.025,.009);
-    for(const y of [.269,1.043])box(shell,panelEdge,x,y,-1.87,.757,.026,.025,.008);
+    for(const xx of [x-.37,x+.37])box(shell,panelEdge,xx,.657,-1.87,.028,.78,.025);
+    for(const y of [.269,1.043])box(shell,panelEdge,x,y,-1.87,.757,.026,.025);
   }
-  box(shell,walnut,0,-.095,2,20,.15,10);
-  const floorColors=[0xe2c2a3,0xd6bc9d,0xcda887,0xe1c2a3,0xcfb196].map(wood);
-  for(let row=0;row<18;row++)for(let col=-3;col<=3;col++){
-    const x=col*3.4+(row%3)*1.1;
-    box(shell,floorColors[Math.abs(row*11+col*7)%5],x,-.039,-2+row*.46,3.395,.077,.456);
-  }
-  batch(shell);
+  box(shell,walnut,0,-.095,0,6.5,.15,4.3);
+  const boards=[0xe2c2a3,0xd6bc9d,0xcda887].map(wood);
+  for(let row=0;row<10;row++)for(let col=0;col<3;col++)
+    box(shell,boards[(row+col)%3],(col-1)*2.13,-.04,-1.94+row*.425,2.125,.08,.423);  batch(shell);
   const {win,w,h}=windowFrame(scene);batch(win);
   const print=framedPrint(scene),swag=garland(scene),hearth=fireplace(scene),chair=makeChair(scene),lamplight=lamp(scene);
   const rug=group(scene),map=rugMap(),rim=felt(0xd4b185);
@@ -192,7 +189,7 @@ export function createRoom(scene){
       });snowGeo.attributes.position.needsUpdate=true;
     }
   }
-  return {chair,snow,update,layout(narrow){
+  return {chair,snow,hearth:hearth.root,update,layout(narrow){
     win.position.x=narrow?-.56:-.94;win.position.y=narrow?1.63:1.36;
     print.position.set(narrow?1.12:1.42,narrow?3.12:2.95,-1.89);
     swag.position.y=narrow?.21:-.55;

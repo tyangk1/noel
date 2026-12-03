@@ -1,13 +1,14 @@
-import {createScene,setLightsOn,wakeSanta,showGift,snowOutside} from './scene.js';
-
-createScene(document.querySelector('canvas'));
-let festive=false,snowing=false;
-window.addEventListener('keydown',event=>{
-  if(event.repeat || event.altKey || event.ctrlKey || event.metaKey)return;
-  switch(event.key){
-    case '1': setLightsOn(festive=!festive);break;
-    case '2': wakeSanta();break;
-    case '3': showGift();break;
-    case '4': snowOutside(snowing=!snowing);break;
-  }
-});
+import {createScene,setNight,setLightsOn,wakeSanta,showGift,snowOutside,focusOn,getPlacedTreeItems} from './scene.js';
+import {interfaceFor} from './interface.js';
+import {state,serialize,deserialize,applyState} from './state.js';
+const app=createScene(document.querySelector('#world')),ui=interfaceFor(app);
+window.noel={setNight,setLightsOn,wakeSanta,showGift,snowOutside,focusOn,getPlacedTreeItems,serialize,deserialize,applyState};
+if(new URLSearchParams(location.search).has('debug')){
+  window.review={app,ui,state};let lights=false,flakes=false;
+  window.addEventListener('keydown',e=>{
+    if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==='1')setLightsOn(lights=!lights);
+    if(e.key==='2')wakeSanta();if(e.key==='3')showGift();if(e.key==='4')snowOutside(flakes=!flakes);
+    if(e.key==='Enter')ui.enter(true);
+  });
+}
