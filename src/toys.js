@@ -2,6 +2,7 @@ import * as T from 'three';
 import {group,mesh,box,cyl,lathe,ring,cord,matte,gold,wood,tau,batch} from './craft.js';
 import {createBauble,createCandyCane,createGingerbread,createStar} from './ornaments.js';
 import {palette} from './catalog.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const cream=matte(0xffebca), snow=matte(0xf6f7ff,{roughness:.79}), pineGreen=matte(0x285f57);
 export const bark=wood(0xe1ae87), dark=matte(0x263946), brass=matte(0xc99550,{metalness:.57,roughness:.34});
@@ -13,15 +14,42 @@ export function beam(p,m,a,b,width,depth=width){
   const obj=box(p,m,...mid.toArray(),width,v.distanceTo(w),depth);
   obj.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),w.sub(v).normalize());return obj;
 }
+const skirtR=[.02,.65,1,.84,.02],skirtY=[1,.34,0,-.016,-.035];
+function skirtPoint(k,cap,j,a){
+  const lobe=.5+.5*Math.cos(8*a+k*1.7);
+  const r=(.30-k*.055)*(cap?.88:1)*skirtR[j]*(.89+.11*lobe);
+  const y=.17+k*.17+(cap?.05:0)+(.37-k*.018)*skirtY[j]-(j===2||j===3?lobe*.039:0);
+  return [r,y];
+}
+let pineShell;
+export function firSurface(){
+  if(pineShell)return pineShell;
+  const model=fir(null),skins=model.children.slice(1).map(o=>o.geometry);
+  const geometry=mergeGeometries(skins);
+  model.children.forEach(o=>o.geometry.dispose());
+  function radiusAt(y,a){
+    let radius=0;
+    for(let k=0;k<4;k++)for(const cap of [false,true]){
+      let [r0,y0]=skirtPoint(k,cap,0,a);
+      for(let j=1;j<5;j++){
+        const [r1,y1]=skirtPoint(k,cap,j,a);
+        if((y0-y)*(y1-y)<=0&&y1!==y0)radius=Math.max(radius,T.MathUtils.lerp(r0,r1,(y-y0)/(y1-y0)));
+        r0=r1;y0=y1;
+      }
+    }
+    return radius;
+  }
+  pineShell={geometry,radiusAt,tip:skirtPoint(3,true,0,0)[1]};
+  return pineShell;
+}
 export function fir(p,h=1,far=false){
   const root=group(p);cyl(root,bark,0,h*.18,0,h*.062,h*.081,h*.36,12);
   // Scalloped skirts have sagging tips and a second, shorter blanket of snow.
   for(let k=0;k<4;k++)for(const cap of [false,true]){
-    const radius=h*(.30-k*.055)*(cap?.88:1), y=h*(.17+k*.17+(cap?.05:0)),height=h*(.37-k*.018);
     const pts=[],idx=[],n=far?16:48;
     for(let j=0;j<5;j++)for(let i=0;i<=n;i++){
-      const a=tau*i/n, lobe=.5+.5*Math.cos(8*a+k*1.7),r=radius*[.02,.65,1,.84,.02][j]*(.89+.11*lobe);
-      pts.push(r*Math.cos(a),y+height*[1,.34,0,-.016,-.035][j]-(j===2||j===3?lobe*h*.039:0),r*Math.sin(a));
+      const a=tau*i/n,[r,y]=skirtPoint(k,cap,j,a);
+      pts.push(h*r*Math.cos(a),h*y,h*r*Math.sin(a));
       if(j&&i){const b=j*(n+1)+i;idx.push(b-n-2,b-1,b,b-n-2,b,b-n-1);}
     }
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setIndex(idx);geo.computeVertexNormals();

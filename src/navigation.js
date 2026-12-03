@@ -1,13 +1,14 @@
 import * as T from 'three';
+import {sizes} from './scale.js';
 const clamp=T.MathUtils.clamp, V=(...xyz)=>new T.Vector3(...xyz);
 export function navigation(camera){
-  const overview=V(0,1.3,0), target=overview.clone(),focus=target.clone();
+  const overview=V(0,sizes.hero*.28,-.4), target=overview.clone(),focus=target.clone();
   let yaw=.12,angle=yaw,pitch=.19,tilt=pitch,dist=100,range=100,mode='globe',flight=null;
   let overviewDist,globeDist,initialized=false;
   function resize(aspect){
     camera.aspect=aspect;camera.fov=43;camera.updateProjectionMatrix();
     const fit=Math.tan(T.MathUtils.degToRad(camera.fov/2))*Math.min(aspect,1);
-    const old=overviewDist;overviewDist=14.35/fit;globeDist=16.55/Math.sin(Math.atan(fit));
+    const old=overviewDist;overviewDist=Math.max(11.7/aspect,10.9)/Math.tan(camera.fov*Math.PI/360);globeDist=16.55/Math.sin(Math.atan(fit));
     if(!initialized||mode==='globe'){dist=range=globeDist;focus.set(0,7.3,0);target.copy(focus);initialized=true;}
     else if(old&&range>old*.7){range*=overviewDist/old;dist=range;}
   }
@@ -15,10 +16,10 @@ export function navigation(camera){
     flight={from:focus.clone(),to:point.clone(),d0:dist,d1:d,a0:angle,a1:angle+Math.atan2(Math.sin(a-angle),Math.cos(a-angle)),p0:tilt,p1:p,age:0,duration,finish};
     target.copy(point);range=d;yaw=flight.a1;pitch=p;
   }
-  function home(instant=false){mode='world';fly(overview,overviewDist,.12,.77,instant?.001:1.05);}
+  function home(instant=false){mode='world';fly(overview,overviewDist,.055,.425,instant?.001:1.05);}
   function enter(skip=false){
     if(mode==='entering'||skip){home(true);return;}
-    mode='entering';fly(V(0,4.1,1.3),8,.12,.24,1.24,()=>{mode='entering';fly(overview,overviewDist,.12,.77,1.24,()=>{mode='world';});});
+    mode='entering';fly(V(0,4.1,1.3),8,.12,.24,1.24,()=>{mode='entering';fly(overview,overviewDist,.055,.425,1.24,()=>{mode='world';});});
   }
   function interrupt(){
     if(flight){flight=null;target.copy(focus);range=dist;yaw=angle;pitch=tilt;}

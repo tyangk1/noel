@@ -1,4 +1,5 @@
 const paths={
+  sparkle:'<path d="m10 4 2.1 5.9L18 12l-5.9 2.1L10 20l-2.1-5.9L2 12l5.9-2.1ZM19 2l1 2.7 2.7 1L20 6.8l-1 2.7-1-2.7-2.7-1 2.7-1.1Z"/>',
   play:'<path d="m8 4 12 8-12 8z" fill="currentColor" stroke="none"/>',
   carol:'<path d="M6 17V6l10-2v10M6 9l10-2"/><ellipse cx="4" cy="18" rx="2.5" ry="2"/><ellipse cx="14" cy="15" rx="2.5" ry="2"/><path d="m19 3 .9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z" fill="currentColor"/>',
   camera:'<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.8"/>',

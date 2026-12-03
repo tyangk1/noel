@@ -3,7 +3,9 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {group,matte,batch} from './craft.js';
 import {toy} from './toys.js';
 import {state,onChange,edit} from './state.js';
-import {palette,family,scales} from './catalog.js';
+import {palette,family} from './catalog.js';
+
+import {sizeSteps,baubleDiameter,topperHeight,ornamentScale,taper,propScale,sizes} from './scale.js';
 
 const up=new T.Vector3(0,1,0),front=new T.Vector3(0,0,1),v=a=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -53,18 +55,53 @@ export function decoration(scene,village,camera,canvas,finish,music){
   function placement(kind,h,colour,size=2,rotation=0){
     const {surface:s}=h;const anchor=s.anchor;
     const p=anchor.worldToLocal(h.point.clone()),n=h.normal.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(anchor.matrixWorld).transpose()).normalize();
-    if(family(kind)==='toppers'){p.set(0,s.tip,0);n.copy(up);}
+    if(family(kind)==='toppers'&&s.type==='tree'){p.set(0,s.tip,0);n.copy(up);}
     return {kind,colour,size,rotation,parent:s.id,position:p.toArray(),normal:n.toArray()};
+  }
+  function treeHeight(s){return s.tip*s.anchor.getWorldScale(new T.Vector3()).y;}
+  function diameter(s){return baubleDiameter(treeHeight(s),s.id==='indoor-fir');}
+  function onBranch(s,p){
+    const a=Math.atan2(p.x,p.z);
+    p.y=clamp(p.y,s.base,s.tip);
+    const r=s.radiusAt(p.y,a);
+    return p.set(Math.sin(a)*r,p.y,Math.cos(a)*r);
+  }
+  function branchTip(s,p){onBranch(s,p);return s.needleTip?s.needleTip(p):p;}
+  function branchWorld(s,position){return s.anchor.localToWorld(branchTip(s,v(position)));}
+  function separation(data,items,ignore){
+    const s=surfaces.get(data.parent),point=branchWorld(s,data.position);
+    let nearest=Infinity;
+    for(const other of items){
+      if(other.id===ignore||other.parent!==s.id||family(other.kind)!=='ornaments')continue;
+      nearest=Math.min(nearest,point.distanceToSquared(branchWorld(s,other.position)));
+    }
+    return nearest;
+  }
+  function clearBranch(data,ignore){
+    const s=surfaces.get(data.parent);
+    return family(data.kind)!=='ornaments'||separation(data,state.items,ignore)>=(.8*diameter(s))**2;
   }
   function matrix(o){
     const surface=surfaces.get(o.parent);if(!surface)return new T.Matrix4();
-    const anchor=surface.anchor,p=anchor.localToWorld(v(o.position));
+    const anchor=surface.anchor,local=v(o.position);
+    if(surface.type==='tree'&&family(o.kind)==='ornaments')branchTip(surface,local);
+    if(surface.type==='tree'&&family(o.kind)==='toppers')local.set(0,surface.tip,0);
+    const p=anchor.localToWorld(local.clone());
     const normal=v(o.normal).applyNormalMatrix(new T.Matrix3().getNormalMatrix(anchor.matrixWorld));
-    const f=family(o.kind),size=scales[o.size],obj=new T.Object3D();
+    const f=family(o.kind),size=sizeSteps[o.size],obj=new T.Object3D();
     let scale=size;
-    if(f==='ornaments'){scale*=o.parent==='square-fir'?1.06:.66;p.addScaledVector(normal,.13*scale);obj.rotation.y=Math.atan2(normal.x,normal.z);}
-    if(f==='toppers'){scale*=o.parent==='square-fir'?1.90:1.17;p.y+=.17*scale;obj.rotation.y=.15;}
+    if(f==='ornaments'&&surface.type==='tree'){
+      const d=diameter(surface)*size*taper((local.y-surface.base)/(surface.tip-surface.base));
+      scale=ornamentScale(o.kind,d);
+      const outward=new T.Vector3(local.x,0,local.z).normalize().transformDirection(anchor.matrixWorld);
+      p.addScaledVector(outward,d*.05);p.y-=d*(o.kind==='bird'?.07:.32);obj.rotation.y=Math.atan2(outward.x,outward.z);
+    }
+    if(f==='toppers'&&surface.type==='tree'){
+      scale*=topperHeight(treeHeight(surface))/(o.kind==='snowStar'?.46:.452);
+      p.y+=.20*scale;obj.rotation.y=.15;
+    }
     if(f==='props'){
+      scale*=propScale[o.kind]??1;
       if(['wreath','stocking'].includes(o.kind)){obj.quaternion.setFromUnitVectors(front,normal);p.addScaledVector(normal,.08);}
       else{obj.quaternion.setFromUnitVectors(up,normal);p.addScaledVector(normal,.006);}
     }
@@ -75,7 +112,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
     if(family(item.kind)!=='props')return;
     const host=surfaces.get(item.parent).anchor,root=group(host);host.matrixWorld.clone().invert().multiply(m).decompose(root.position,root.quaternion,root.scale);root.updateWorldMatrix(true,true);
     const id='@'+item.id;let surf;
-    if(item.kind==='pine')surf=village.treeSurface(id,root,.65,.27,2.2);
+    if(item.kind==='pine')surf=village.treeSurface(id,root,2.2);
     else{
       const bounds=new T.Box3().setFromObject(template(item.kind,item.colour)),center=bounds.getCenter(new T.Vector3()),dim=bounds.getSize(new T.Vector3());
       surf=village.surface(id,'prop',root,propBox,center.toArray(),dim.toArray());
@@ -94,17 +131,28 @@ export function decoration(scene,village,camera,canvas,finish,music){
   const pip=new T.SphereGeometry(1,9,6);
   function strokeModel(s){
     const surface=surfaces.get(s.parent);if(!surface||s.points.length<2)return;
-    const root=group(surface.anchor),p=s.points.map(v),curve=new T.CatmullRomCurve3(p,false,'centripetal');
+    const root=group(surface.anchor),p=s.points.map(v);
+    // Resample in surface coordinates so long interpolated wires follow the boughs.
+    const path=new T.CatmullRomCurve3(p,false,'centripetal');
+    const tree=surface.type==='tree',d=tree?diameter(surface):baubleDiameter(sizes.hero);
+    const samples=tree?path.getPoints(clamp(Math.ceil(path.getLength()*40/surface.tip),12,360)):p;
+    if(tree)for(const point of samples){
+      onBranch(surface,point);
+      const lift=d*.12/surface.anchor.getWorldScale(new T.Vector3()).x;
+      const a=Math.atan2(point.x,point.z);point.x+=lift*Math.sin(a);point.z+=lift*Math.cos(a);
+    }
+    const curve=new T.CatmullRomCurve3(samples,false,'centripetal');
     const unit=surface.anchor.getWorldScale(new T.Vector3()).length()/Math.sqrt(3);
     const length=curve.getLength()*unit;
     const snowy=s.kind==='powder',leaves=s.kind==='holly',tinsel=s.kind==='tinsel',beads=s.kind==='beads';
-    const rad=(snowy?.103:tinsel?.066:leaves?.039:.019)/unit;
+    const garland=leaves||tinsel||beads;
+    const rad=(snowy?.103:garland?d*.09:d*.022)/unit;
     const tint=matte(palette[s.colour]),line=new T.Mesh(new T.TubeGeometry(curve,clamp(Math.ceil(length*8),3,320),rad,6,false),snowy?snowMat:leaves?hollyMat:tinsel?tint:wireMat);root.add(line);
-    const groups=new Map(),count=clamp(Math.ceil(length/(snowy?.13:tinsel?.07:.20)),2,220),dummy=new T.Object3D();
+    const groups=new Map(),count=clamp(Math.ceil(length/(snowy?.13:tinsel?d*.12:d*.71)),2,220),dummy=new T.Object3D();
     for(let i=0;i<count;i++){
       dummy.position.copy(curve.getPointAt(i/(count-1)));dummy.rotation.set(.3,i*2.4,i*.8);
-      const r=(snowy?.14:tinsel?.087:leaves?.095:beads?.068:.053)/unit;
-      dummy.scale.set(r,snowy?r*.55:leaves?r*.53:r*1.16,tinsel?r*.44:r);dummy.updateMatrix();
+      const r=(snowy?.14:garland?d/8:d/12)/unit;
+      dummy.scale.set(r,snowy?r*.55:leaves?r*.53:r,tinsel?r*.44:r);dummy.updateMatrix();
       const mat=snowy?snowMat:leaves&&i%4?hollyMat:(leaves||beads||tinsel)?tint:bulbMaterial(s.kind,i,s.colour);
       if(!groups.has(mat))groups.set(mat,[]);groups.get(mat).push(pip.clone().applyMatrix4(dummy.matrix));
     }
@@ -172,9 +220,10 @@ export function decoration(scene,village,camera,canvas,finish,music){
       copy.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.66;o.material.depthWrite=false;o.castShadow=false;}});
       preview.add(copy);
     }
-    const good=valid(kind,h);preview.visible=true;
     const existing=state.items.find(o=>o.id===id);
-    preview.matrix.copy(matrix(placement(kind,h,colour,existing?.size,existing?.rotation)));preview.matrixWorldNeedsUpdate=true;
+    const data=placement(kind,h,colour,existing?.size,existing?.rotation);
+    const good=valid(kind,h)&&clearBranch(data,id);preview.visible=true;
+    preview.matrix.copy(matrix(data));preview.matrixWorldNeedsUpdate=true;
     preview.traverse(o=>{if(o.isMesh&&o.material.emissive)o.material.emissive.setHex(good?0x448e68:0x9c3841);});
     return good;
   }
@@ -186,6 +235,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
   function place(kind,colour,h,id){
     if(!valid(kind,h))return false;
     const old=state.items.find(o=>o.id===id),data=placement(kind,h,colour,old?.size,old?.rotation);
+    if(!clearBranch(data,id))return false;
     if(id){let parent=data.parent;while(parent.startsWith('@')){if(parent==='@'+id)return false;parent=state.items.find(o=>'@'+o.id===parent)?.parent||'';}}
     if(!old&&state.items.length+state.strokes.length>=300&&!(family(kind)==='toppers'&&state.items.some(o=>o.parent===data.parent&&family(o.kind)==='toppers')))return false;
     edit(s=>{
@@ -195,6 +245,49 @@ export function decoration(scene,village,camera,canvas,finish,music){
         s.items.push({...data,id:nextId(s)});
       }
     });if(!old)events.placed?.(state.items.at(-1));return true;
+  }
+  function sprinkle(kind,colour,id){
+    const s=surfaces.get(id);
+    if(s?.type!=='tree'||family(kind)!=='ornaments')return;
+    const view=s.anchor.worldToLocal(camera.getWorldPosition(new T.Vector3()));
+    const facing=Math.atan2(view.x,view.z),candidates=[];
+    const occupied=state.items.filter(o=>o.parent===s.id&&family(o.kind)==='ornaments')
+      .map(o=>branchWorld(s,o.position));
+    const canvasRect=canvas.getBoundingClientRect();
+    // Low-discrepancy samples across the near half, dense enough for repeated batches.
+    for(let i=0;i<240;i++){
+      const a=facing+2.95*((i*.61803398875)%1-.5);
+      const y=s.base+(s.tip-s.base)*(.035+.91*(1-Math.sqrt((i+.5)/240)));
+      const p=onBranch(s,new T.Vector3(Math.sin(a),y,Math.cos(a)));
+      const world=s.anchor.localToWorld(p.clone()),screen=world.clone().project(camera);
+      if(Math.abs(screen.x)>1||Math.abs(screen.y)>1)continue;
+      const h=hit(canvasRect.left+(screen.x+1)*canvasRect.width/2,canvasRect.top+(1-screen.y)*canvasRect.height/2);
+      if(h?.surface!==s||h.point.distanceTo(world)>diameter(s)*.85)continue;
+      const data=placement(kind,h,colour);
+      const tip=branchWorld(s,data.position);
+      candidates.push({data,world:tip,screen:tip.clone().project(camera),space:Math.min(Infinity,...occupied.map(p=>tip.distanceToSquared(p)))});
+    }
+    const worldPerNdc=treeHeight(s)/Math.max(.1,
+      s.anchor.localToWorld(new T.Vector3(0,s.tip,0)).project(camera).y-
+      s.anchor.localToWorld(new T.Vector3()).project(camera).y);
+    function screenSpacing(a,b){
+      return ((a.x-b.x)**2*camera.aspect**2+(a.y-b.y)**2)*worldPerNdc**2;
+    }
+    const existing=occupied.map(p=>p.project(camera));
+    for(const c of candidates)c.score=Math.min(c.space,...existing.map(p=>screenSpacing(c.screen,p)));
+    edit(draft=>{
+      const targetCount=Math.min(draft.items.length+12,300-draft.strokes.length);
+      while(draft.items.length<targetCount&&candidates.length){
+        candidates.sort((a,b)=>b.score-a.score);
+        const best=candidates.shift();
+        if(best.space<(.8*diameter(s))**2)continue;
+        draft.items.push({...best.data,id:nextId(draft),note:music.stamp()});
+        for(const c of candidates){
+          c.space=Math.min(c.space,c.world.distanceToSquared(best.world));
+          c.score=Math.min(c.score,c.space,screenSpacing(c.screen,best.screen));
+        }
+      }
+    });
   }
   function action(id,what){
     let copy;
@@ -207,6 +300,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
         const pos=o.position.slice(),surf=surfaces.get(o.parent);
         if(surf?.type==='tree'){const a=.31,x=pos[0],z=pos[2];pos[0]=x*Math.cos(a)+z*Math.sin(a);pos[2]=z*Math.cos(a)-x*Math.sin(a);}
         else pos[0]+=.32;
+        if(!clearBranch({...o,position:pos}))return;
         copy={...o,id:nextId(s),note:surf?.type==='tree'?music.stamp():undefined,position:pos,normal:o.normal.slice()};s.items.push(copy);
       }
     });
@@ -275,6 +369,11 @@ export function decoration(scene,village,camera,canvas,finish,music){
     }
   }
   function worldPoint(id){const o=state.items.find(it=>it.id===id);return o?new T.Vector3().setFromMatrixPosition(matrix(o)):null;}
+  function itemBounds(id){
+    const item=state.items.find(o=>o.id===id);
+    if(!item||!surfaces.has(item.parent))return null;
+    return new T.Box3().setFromObject(template(item.kind,item.colour)).applyMatrix4(matrix(item));
+  }
   onChange(refresh);refresh();
-  return {flash,toggleLamp,events,chase(on){chasing=on;},hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,refresh};
+  return {flash,toggleLamp,events,sprinkle,chase(on){chasing=on;},hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,itemBounds,refresh};
 }

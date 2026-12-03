@@ -1,6 +1,9 @@
 import {kinds,family,palette} from './catalog.js';
 
-const empty=()=>({items:[],strokes:[],paint:{},night:true});
+import {sizeSteps} from './scale.js';
+
+const version=4;
+const empty=()=>({v:version,items:[],strokes:[],paint:{},night:true});
 export const state=empty();
 const listeners=new Set(), past=[], future=[];
 export let viewing=false;
@@ -15,14 +18,13 @@ export function serialize(value=state){
   const bytes=[], byte=n=>bytes.push(n&255), word=n=>{byte(n);byte(n>>8);};
   const ids=[...new Set([...value.items,...value.strokes].map(o=>o.parent).concat(Object.keys(value.paint)))];
   const ref=new Map(ids.map((s,i)=>[s,i])), encoder=new TextEncoder();
-  const version=value.items.some(item=>item.note!=null)?3:2;
   byte(version);byte(+value.night);word(ids.length);
   for(const id of ids){const chars=encoder.encode(id);byte(chars.length);bytes.push(...chars);}
   const pos=p=>p.forEach(n=>word(Math.round(n*100)));
   word(value.items.length);
   for(const o of value.items){
     word(o.id);byte(kinds.indexOf(o.kind));byte(o.colour+16*o.size);byte(o.rotation);
-    if(version===3)byte(o.note??255);
+    byte(o.note??255);
     word(ref.get(o.parent));pos(o.position);o.normal.forEach(n=>byte(Math.round(n*127)));
   }
   word(value.strokes.length);
@@ -34,13 +36,17 @@ export function serialize(value=state){
   let chars='';for(const b of bytes)chars+=String.fromCharCode(b);
   return btoa(chars).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 }
+// V2/V3 encoded an index into fixed world-space multipliers. Preserve the
+// author's relative size choice on each host, including resized planted firs.
+const legacySteps=[.65,.82,1,1.28,1.62].map(old=>
+  sizeSteps.reduce((best,n,i)=>Math.abs(n-old)<Math.abs(sizeSteps[best]-old)?i:best,0));
 export function deserialize(code){
   if(typeof code!=='string'||code.length>300000)throw Error('Invalid village');
   const data=atob(code.replaceAll('-','+').replaceAll('_','/'));let i=0;
   const byte=()=>{if(i>=data.length)throw Error('Incomplete village');return data.charCodeAt(i++);};
   const word=()=>byte()+(byte()<<8),signed=n=>n>32767?n-65536:n;
   const pos=()=>[signed(word())/100,signed(word())/100,signed(word())/100];
-  const version=byte();if(version!==2&&version!==3)throw Error('Unknown village');
+  const version=byte();if(![2,3,4].includes(version))throw Error('Unknown village');
   const v=empty();v.night=!!byte();const names=[];
   for(let n=word();n--;){const len=byte();names.push(new TextDecoder().decode(Uint8Array.from({length:len},byte)));}
   const parent=()=>{const s=names[word()];if(!s)throw Error('Unknown surface');return s;};
@@ -48,9 +54,9 @@ export function deserialize(code){
   for(let n=word();n--;){
     const id=word(),kind=kinds[byte()],cs=byte(),rotation=byte();
     if(!['ornaments','props','toppers'].includes(family(kind))||!id||parents.has(id)||cs%16>=palette.length||(cs>>4)>4||rotation>11||v.items.length>=300)throw Error('Invalid item');
-    const note=version===3?byte():255;
+    const note=version>=3?byte():255;
     if(note!==255&&(note<48||note>96))throw Error('Invalid note');
-    v.items.push({...(note===255?{}:{note}),id,kind,colour:cs%16,size:cs>>4,rotation,parent:parent(),position:pos(),normal:Array.from({length:3},()=>{const b=byte();return (b>127?b-256:b)/127;})});
+    v.items.push({...(note===255?{}:{note}),id,kind,colour:cs%16,size:version<4?legacySteps[cs>>4]:cs>>4,rotation,parent:parent(),position:pos(),normal:Array.from({length:3},()=>{const b=byte();return (b>127?b-256:b)/127;})});
     parents.set(id,v.items.at(-1).parent);
   }
   for(const [id,surface] of parents){

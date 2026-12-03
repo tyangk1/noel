@@ -9,6 +9,7 @@ import {decoration} from './editor.js';
 import {state,onChange,setNight,getPlacedTreeItems} from './state.js';
 export {setNight,getPlacedTreeItems};
 export {getAttachPoints,getStarSocket} from './tree.js';
+import {sizes} from './scale.js';
 let live;
 // Match the studio highlights on software WebGL without compiling a separate
 // physical shader for every combination of clear coat, sheen and instancing.
@@ -64,7 +65,7 @@ export function createScene(canvas){
   const finish=software?softwareFinish(reflection.texture):null;
   finish?.(scene);
   if(software)scene.add(new T.AmbientLight(0xffe6d1,.72));
-  const music=instrument(),editor=decoration(scene,world,camera,canvas,finish,music),composer=createPost(renderer,scene,camera,software?2:4);
+  const music=instrument(),editor=decoration(scene,world,camera,canvas,finish,music),composer=createPost(renderer,scene,camera,software?0:4);
   if(software)composer.passes[1].enabled=false;
   let time=0,last=0,slow=0,frames=0,quality=software?3:0,first=true,theme=null,festive=0;
   function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;nav.resize(w/h);renderer.setSize(w,h,false);composer?.setSize(w,h);}
@@ -80,14 +81,28 @@ export function createScene(canvas){
   function cottage(){
     world.open(true);nav.focusOn(world.cottagePoint,Math.max(7.3,3.18/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{yaw:world.cottageAngle,pitch:.24,duration:1.05});
   }
+  function frameBounds(box){
+    if(!box||box.isEmpty())return;
+    const span=box.getSize(new T.Vector3()),halfWidth=.5*Math.hypot(span.x,span.z);
+    const fit=Math.max(span.y*.64,halfWidth*1.18/camera.aspect)/Math.tan(camera.fov*Math.PI/360);
+    nav.focusOn(box.getCenter(new T.Vector3()),Math.max(1.1,fit+halfWidth),{pitch:.20});
+  }
   function focusOn(object){
-    if(typeof object==='number'){const p=editor.worldPoint(object);if(p)nav.focusOn(p,Math.min(nav.distance,2.2));return;}
+    if(typeof object==='number'){frameBounds(editor.itemBounds(object));return;}
     if(object==='cottage'){cottage();return;}
     const s=typeof object==='string'?world.surfaces.get(object):null;
     const o=s?.anchor||object;if(!o)return;
     if(o.isVector3){nav.focusOn(o);return;}
-    if(o.isObject3D){const p=o.getWorldPosition(new T.Vector3());if(s?.type==='tree'){p.y+=s.tip*o.getWorldScale(new T.Vector3()).y*.49;nav.focusOn(p,Math.max(5.8,s.tip*o.getWorldScale(new T.Vector3()).y*1.63,(s.id==='square-fir'?3.0:1.2)/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{pitch:.22});}
-      else nav.focusOn(p,4);}
+    if(o.isObject3D){
+      const p=o.getWorldPosition(new T.Vector3());
+      if(s?.type==='tree'){
+        const scale=o.getWorldScale(new T.Vector3()),height=s.tip*scale.y,radius=s.radius*scale.x;
+        const halfFov=Math.tan(camera.fov*Math.PI/360);
+        p.y+=height*.55;
+        nav.focusOn(p,Math.max(height*.69,radius*1.16/camera.aspect)/halfFov+radius*.32,{pitch:.18});
+      }else if(s)frameBounds(new T.Box3().setFromObject(s.object));
+      else nav.focusOn(p,sizes.cottage);
+    }
   }
   const view={music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
     wake(){world.wake(time);},lights(on){festive=+!!on;lighting();},frame:null};

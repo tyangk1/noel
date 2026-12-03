@@ -77,6 +77,7 @@ export function interfaceFor(app){
   function paintTray(){
     const tray=by('tray'),sw=by('swatches');tray.replaceChildren();sw.replaceChildren();
     for(let i=0;i<palette.length;i++){const b=button(sw,'swatch-'+i,()=>{colour=i;for(const [j,swatch] of [...sw.children].entries())swatch.setAttribute('aria-pressed',j===i);highlight();},null);b.setAttribute('aria-pressed',colour===i);const disk=document.createElement('i');disk.style.backgroundColor=palette[i];b.append(disk);}
+    if(category==='ornaments')button(tray,'auto-sprinkle',()=>editor.sprinkle(kind,colour,show.tree()||'square-fir'),'sparkle');
     for(const k of categories[category]){
       const b=button(tray,k,null,null);b.setAttribute('aria-pressed',k===kind);
       const img=document.createElement('i');img.className='toy-thumb';b.append(img);
@@ -110,7 +111,7 @@ export function interfaceFor(app){
       b.addEventListener('click',e=>{if(e.detail===0){kind=k;highlight();}});
     }
   }
-  function highlight(){for(const b of by('tray').children){const current=b.dataset.action===kind;b.setAttribute('aria-pressed',current);b._render();}}
+  function highlight(){for(const b of by('tray').children){const current=b.dataset.action===kind;b.setAttribute('aria-pressed',current);b._render?.();}}
   function setCategory(cat){
     closeMenu();category=cat;kind=cat?categories[cat][0]:null;
     for(const [c,b] of catButtons)b.setAttribute('aria-pressed',cat===c);by('drawer').hidden=!cat;
@@ -143,7 +144,8 @@ export function interfaceFor(app){
     if(id!=null){app.focusOn(id);return;}
     if(h?.surface.house==='cottage'){app.cottage();return;}
     if(h?.surface.type==='tree'){app.focusOn(h.surface.id);return;}
-    if(h)nav.focusOn(h.point,Math.max(.55,Math.min(nav.distance*.36,h.surface.type==='tree'?4:5)));
+    if(h&&['animal','lamp','gift','prop','pond'].includes(h.surface.type)){app.focusOn(h.surface.id);return;}
+    if(h)nav.focusOn(h.point,Math.max(.55,Math.min(nav.distance*.36,5)));
   }
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('pointerdown',e=>{

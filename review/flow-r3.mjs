@@ -4,9 +4,13 @@ import {writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const dir=fileURLToPath(new URL('./',import.meta.url));
 const url=process.env.REVIEW_URL||'http://127.0.0.1:4317/?debug';
-const launch=()=>chromium.launch({channel:'chromium',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-watchdog','--disable-logging']});
+const swiftshader=['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
+const launch=()=>process.argv.includes('--r4a')
+  ?chromium.launch({args:swiftshader})
+  :chromium.launch({channel:'chromium',args:[...swiftshader,'--disable-gpu-watchdog','--disable-logging']});
 let browser=await launch();
-const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1,permissions:['clipboard-read','clipboard-write']});
+const mobile={viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1,permissions:['clipboard-read','clipboard-write']};
+const context=await browser.newContext(mobile);
 // Desktop Chromium can invoke the Windows share sheet. Select the two web fallbacks explicitly.
 await context.addInitScript(()=>{Object.defineProperties(navigator,{share:{configurable:true,value:undefined},canShare:{configurable:true,value:()=>false}});});
 let page=await context.newPage();
@@ -22,6 +26,17 @@ async function tapAt(p){const {x,y}=await project(p);await page.touchscreen.tap(
 const focus=async id=>{await page.evaluate(id=>noel.focusOn(id),id);await page.waitForFunction(()=>!review.app.nav.flying);};
 const fold=()=>page.evaluate(()=>review.ui.setCategory(null));
 try{
+  if(process.argv.includes('--r4a')){
+    const {reviewScale}=await import('./flow-r4a.mjs');
+    async function freshPage(options=mobile){
+      await page.evaluate(()=>{
+        const r=review.app.renderer;r.setAnimationLoop(null);r.getContext().finish();
+      });
+      assert.deepEqual(errors,[]);
+      await browser.close();browser=await launch();page=await browser.newPage(options);monitor(page);return page;
+    }
+    await reviewScale({page,url,dir,press,focus,fold,waitFrames,errors,freshPage});
+  }else{
   if(!process.argv.includes('--desktop')){
   await page.goto(url);await page.waitForSelector('body.ready');await press('enter');await page.waitForSelector('.inside');
   await focus('square-fir');
@@ -99,5 +114,6 @@ try{
   await click('camera');await click('square');await click('shutter');await page.waitForFunction(()=>window.fileSize);
   assert.deepEqual(await page.evaluate(()=>window.fileSize),[1080,1080]);assert.deepEqual(errors,[]);
   console.log('Desktop framing, carol placement and native share payloads verified.');
+  }
 }finally{await browser.close();}
 

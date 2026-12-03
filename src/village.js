@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {group,mesh,box,cyl,cord,ring,matte,lathe,wood,gold,texture,rng,tau,batch} from './craft.js';
-import {bead,beam,bird,cream,snow,pineGreen,bark,brass,dark,ember,berry,fir,lamp,toy} from './toys.js';
+import {bead,beam,bird,cream,snow,pineGreen,bark,brass,dark,ember,berry,fir,firSurface,lamp,toy} from './toys.js';
 import {createTree} from './tree.js';
 import {createRoom} from './room.js';
 import {createSanta} from './santa.js';
@@ -8,18 +8,27 @@ import {createCat} from './cat.js';
 import {lettering} from './celebration.js';
 import {createGift} from './ornaments.js';
 
+import {sizes,heroDiameter,plinthRadius,treeTip,propScale} from './scale.js';
+
 const hitMat=new T.MeshBasicMaterial({side:T.DoubleSide});
 const ball=new T.SphereGeometry(1,24,16);
 const unit=new T.BoxGeometry(1,1,1);
-const cone=new T.ConeGeometry(1,1,32);
+
 export function village(scene){
   const world=group(scene), fixed=group(world), surfaces=new Map(), houses=[], random=rng(415);
   function surface(id,type,parent,geo,pos,scale,extra={}){
     const o=mesh(parent,geo,hitMat,...pos);o.scale.set(...scale);o.visible=false;o.castShadow=o.receiveShadow=false;
     const s={id,type,object:o,anchor:parent,...extra};o.userData.surface=s;surfaces.set(id,s);return s;
   }
-  function treeSurface(id,root,r,base,tip){
-    return surface(id,'tree',root,cone,[0,(base+tip)/2,0],[r,tip-base,r],{tip,focus:root});
+  function treeSurface(id,root,modelHeight=1){
+    const shell=root.userData.shell;
+    if(shell)return surface(id,'tree',root,shell.geometry,[0,0,0],[1,1,1],{
+      tip:treeTip,base:shell.base,radius:shell.maxRadius,radiusAt:shell.radiusAt,needleTip:shell.needleTip,
+    });
+    const pine=firSurface(),h=modelHeight;
+    return surface(id,'tree',root,pine.geometry,[0,0,0],[h,h,h],{
+      tip:h*pine.tip,base:h*.13,radius:.30*h,radiusAt:(y,a)=>h*pine.radiusAt(y/h,a),
+    });
   }
   const halos=group(world),glowMap=texture(96,96,c=>{
     const g=c.createRadialGradient(48,48,0,48,48,48);
@@ -55,32 +64,39 @@ export function village(scene){
     const c=ribbon(fixed,p,t=>w*(.92+.065*Math.sin(t*18))*(.19+.81*Math.min(1,t*18,(1-t)*18)),trail,.058);for(let i=1;i<c.getLength()*2;i++){const f=i/(c.getLength()*2),v=c.getPointAt(f),t=c.getTangentAt(f);
       const o=bead(fixed,i%5?step:foot,v.x+t.z*(i%2?.17:-.17),.066,v.z-t.x*(i%2?.17:-.17),.12,.011,.22);o.rotation.y=Math.atan2(t.x,t.z);}
   };
-  path([[-11,3],[-8,3],[-5,1.6],[-3,1],[0,0],[3,-.5],[5,-2.8],[7,-4]],1.05);
-  path([[-5,-2.8],[-5,0],[-3.2,3],[-2.9,6],[-2.6,9],[-3,12.7]],1.23);
-  path([[7,5],[4,5.5],[1.2,4.4],[-2.9,5.3]],.85);
+  path([[-6.1,-2.55],[-5.8,-1.6],[-5,.2],[-4.25,1.55],[-2.8,3.65],[0,4.55],[2.1,4.9],[3.25,5.55]],1.1);
+  path([[-10,1],[-8.7,1.5],[-6.7,1.25],[-5,.2]],.84);
+  path([[5.7,-4.1],[5.2,-2.5],[4.6,-.8],[4.6,1.4]],.92);
+  path([[3.68,8.5],[4.5,8.9],[6.5,8.15],[8.1,7.05]],.88);
+  path([[-2.8,11.8],[-1.5,10.25],[1.4,9.45],[3.68,8.5]],.93);
   const ice=matte(0x72beca,{metalness:.28,roughness:.20}), frost=matte(0xcbe9ec,{roughness:.42});
-  const creek=[[-12.47,5.8],[-9,6.3],[-6,5.6],[-2.9,6.7],[.3,7.6],[4,7],[6,5.4]];
+  const creek=[[-12.47,5.8],[-9,6.3],[-6,5.6],[-2.9,6.7],[.3,7.6],[4,7],[7,5.4]];
   ribbon(fixed,creek,t=>1.15+.33*Math.sin(t*10),frost,.075);ribbon(fixed,creek,t=>.9+.33*Math.sin(t*10),ice,.082);
-  const pond=group(fixed,6.50,.07,3.7);pond.rotation.y=-.35;
+  const pond=group(fixed,7.50,.07,4.7);pond.rotation.y=-.35;
   bead(pond,frost,0,0,0,3.92,.17,2.74);bead(pond,ice,0,.083,0,3.70,.13,2.58);
   for(let i=0;i<12;i++){const a=i*2.39,x=Math.sin(a)*(1+i%3*.53),z=Math.cos(a)*(1+i%2*.38);
     cord(pond,frost,[[x-.36,.208,z],[x,.214,z+.045],[x+.45,.205,z-.015]],.012,5,4);}
-  const pondHit=surface('pond','pond',world,ball,[6.5,.14,3.7],[3.85,.15,2.7]);pondHit.object.rotation.y=-.35;
+  const pondHit=surface('pond','pond',world,ball,[7.5,.14,4.7],[3.85,.15,2.7]);pondHit.object.rotation.y=-.35;
   const hills=[[-9.0,-8.1,2.6,1.6,2.5],[7,-7.4,3.4,1.32,3.5],[1,-8.4,4.5,2.4,3.7],[-11.3,-2.9,1.45,.83,2.2]];
   hills.forEach(([x,z,a,h,b],i)=>{bead(fixed,snow,x,0,z,a,h,b);surface('drift'+i,'ground',world,ball,[x,0,z],[a,h,b]);});
   for(let i=0;i<25;i++){const a=random()*tau,r=9+random()*3.8;bead(fixed,snow,Math.sin(a)*r,.035,Math.cos(a)*r,.4+random()*.8,.12+random()*.22,.45+random()*.65);}
   const plaza=group(fixed,0,.06,0);
   cyl(plaza,matte(0xb4aca7),0,.085,0,2.68,2.77,.17,64);cyl(plaza,snow,0,.19,0,2.64,2.68,.075,64);
   ring(plaza,brass,0,.233,0,2.32,.035).rotation.x=Math.PI/2;
-  const big=createTree(world);big.position.y=.27;big.scale.set(2.12,1.91,2.12);
-  treeSurface('square-fir',big,1.14,.60,3.72);
-  surface('square','ground',world,new T.CylinderGeometry(2.66,2.66,.18,64),[0,.18,0],[1,1,1]);
+  plaza.scale.set(plinthRadius/2.68,1,plinthRadius/2.68);
+  const big=createTree(world);big.position.y=.29;
+  const spread=heroDiameter/(2*big.userData.shell.maxRadius);
+  big.scale.set(spread,sizes.hero/treeTip,spread);
+  treeSurface('square-fir',big);
+  surface('square','ground',world,new T.CylinderGeometry(plinthRadius,plinthRadius,.18,64),[0,.20,0],[1,1,1]);
   // Group the small firs by distance so the outer ring uses a simpler silhouette.
   const forest=[],forestLOD=new T.LOD();world.add(forestLOD);
   for(let i=0;i<24;i++){
-    const a=1.48+i*3.40/23,r=11.2+random()*1.45,h=2.6+random()*2.55;
+    const a=1.48+i*3.40/23,r=11.2+random()*1.45,h=T.MathUtils.lerp(sizes.pineMin,sizes.pineMax,random());
     const pine=group(world,Math.sin(a)*r,.09,Math.cos(a)*r);pine.rotation.y=random()*tau;
-    pine.scale.setScalar(h);pine.updateMatrix();forest.push(pine);treeSurface('fir'+i,pine,.29,.13,.99);
+    // Keep a low notch in the distant treeline directly behind the star.
+    const horizon=Math.min(1,.08+Math.abs(pine.position.x)/4);
+    pine.scale.setScalar(T.MathUtils.lerp(sizes.pineMin,h,horizon)/firSurface().tip);pine.updateMatrix();forest.push(pine);treeSurface('fir'+i,pine);
   }
   for(const far of [false,true]){
     const model=fir(null,1,far),level=group();batch(model);model.updateMatrixWorld(true);
@@ -88,11 +104,11 @@ export function village(scene){
       forest.forEach((p,i)=>grove.setMatrixAt(i,p.matrix.clone().multiply(o.matrixWorld)));grove.castShadow=grove.receiveShadow=true;level.add(grove);});
     forestLOD.addLevel(level,far?36:0,.06);
   }  function fence(id,points){
-    const g=group(world);points.forEach(([x,y,z],i)=>{
+    const g=group(world);g.scale.y=sizes.fence/1.038;points.forEach(([x,y,z],i)=>{
       box(g,bark,x,y+.48,z,.16,.96,.17,.025);bead(g,snow,x,y+.975,z,.126,.063,.126);
       if(i){const [px,py,pz]=points[i-1];for(const h of [.30,.68])beam(g,bark,[px,py+h,pz],[x,y+h,z],.104,.13);
         beam(g,snow,[px,py+.749,pz],[x,y+.749,z],.043,.134);
-        const span=surface(id+i,'rail',world,unit,[(px+x)/2,(py+y)/2+.56,(pz+z)/2],[Math.hypot(x-px,z-pz),.40,.18]);
+        const span=surface(id+i,'rail',g,unit,[(px+x)/2,(py+y)/2+.56,(pz+z)/2],[Math.hypot(x-px,z-pz),.40,.18]);
         span.object.rotation.y=-Math.atan2(z-pz,x-px);}
     });batch(g);
   }
@@ -113,7 +129,7 @@ export function village(scene){
       }
     }
   }
-  const bridge=group(fixed,-2.9,0,6.55);bridge.rotation.y=-.18;
+  const bridge=group(fixed,3.45,0,7.02);bridge.rotation.y=.15;
   for(let i=0;i<14;i++){const z=(i-6.5)*.22,y=.11+.36*Math.cos(z/1.6*Math.PI/2);box(bridge,i%2?bark:walnut,0,y,z,1.67,.115,.209,.022);}
 
   for(const x of [-.79,.79]){
@@ -123,14 +139,14 @@ export function village(scene){
   }
   surface('bridge','ground',bridge,unit,[0,.35,0],[1.65,.18,3]);
   const posts=new Map();
-  function street(x,z,id){const first=halos.children.length;glow(x,2.39,z,1.65);pool(x,z,2.9,2.8);const l=lamp(world);l.position.set(x,.1,z);batch(l);posts.set(id,{l,lights:halos.children.slice(first),lit:true});surface(id,'lamp',l,unit,[0,1.26,0],[.32,2.55,.32]);}
-  [[-4,7.8],[-1.8,5.45],[-3.15,-.5],[3.2,-1.4],[8.95,1.52]].forEach(([x,z],i)=>street(x,z,'post'+i));
+  function street(x,z,id){const first=halos.children.length;glow(x,.1+2.26*propScale.lamp,z,1.65);pool(x,z,2.9,2.8);const l=lamp(world);l.position.set(x,.1,z);l.scale.setScalar(propScale.lamp);batch(l);posts.set(id,{l,lights:halos.children.slice(first),lit:true});surface(id,'lamp',l,unit,[0,1.26,0],[.32,2.55,.32]);}
+  [[2.1,8.65],[4.75,5.65],[-7.9,1.35],[4.7,-2],[9.6,1.6]].forEach(([x,z],i)=>street(x,z,'post'+i));
   function chalet(id,x,z,angle,w,d,h,body,roofTint,style){
     const root=group(world,x,.11,z);root.rotation.y=angle;
     const shell=group(root),front=group(root),roof=group(root), interior=group(root);
     const windows=ember.clone();windows.name='window-'+id;
     const wall=matte(body), roofMat=matte(roofTint),doorMat=matte(style==='shop'?0x205d60:0x944652);
-    const e=h*.67,rise=h*.37,edge=d/2+.04,trim=cream,frame=matte(0x79504b);
+    const e=h*.67,rise=h*.295,edge=d/2+.04,trim=cream,frame=matte(0x79504b);
     const addSurface=(suffix,type,p,geom,pos,scale,extra)=>surface(id+suffix,type,p,geom,pos,scale,{house:id,...extra});
     for(const sign of [-1,1]){box(shell,wall,sign*(w/2-.07),e/2,0,.14,e,d);
       addSurface('side'+sign,'wall',shell,unit,[sign*(w/2-.07),e/2,0],[.14,e,d],{paint:wall});
@@ -195,20 +211,21 @@ export function village(scene){
     pool(doorGlow.x,doorGlow.z,w*1.1,2.2);
     const house={id,root,front,roof,interior,h,chim,windows,hinge};houses.push(house);return house;
   }
-  const cottage=chalet('cottage',-5.75,-3.35,.30,5.25,3.65,4.9,0xb65f59,0x416865,'home');
-  chalet('bakery',5.25,-4.6,-.23,3.6,3.0,4.0,0xdd9a67,0x934b56,'shop');
-  chalet('chalet',-9.2,1.1,.42,2.65,2.32,3.1,0x70a5a3,0x9c5854,'home');
-  const roomRoot=group(cottage.interior,0,.13,0);roomRoot.scale.setScalar(.77);
+  const cottage=chalet('cottage',-6.7,-4.55,.24,4.55,3.36,sizes.cottage/.67,0xb65f59,0x416865,'home');
+  chalet('bakery',6.25,-5.95,-.28,3.95,3.1,sizes.shop/.67,0xdd9a67,0x934b56,'shop');
+  chalet('chalet',-10.45,-1.25,.42,3.1,2.55,sizes.chalet/.67,0x70a5a3,0x9c5854,'home');
+  const roomRoot=group(cottage.interior,0,.13,0);const roomScale=sizes.ceiling/5.14;roomRoot.scale.setScalar(roomScale);
   const roomFill=new T.PointLight(0xffdcaf,15,7);
   roomFill.position.set(.42,3.1,2.3);cottage.interior.add(roomFill);
-  const room=createRoom(roomRoot);room.layout(true);const santa=createSanta(room.chair),cat=createCat(room.chair);
-  santa.root.position.set(-.167,.60,.057);santa.root.rotation.y=.12;cat.root.position.set(.324,.642,.345);cat.root.rotation.y=.27;cat.root.scale.setScalar(1.14);
-  const small=createTree(roomRoot,true);small.position.set(-.56,.02,-.15);small.scale.setScalar(.85);
-  treeSurface('indoor-fir',small,1.12,.62,3.72);
+  const room=createRoom(roomRoot);room.layout(true);room.chair.scale.setScalar(1.24);const santa=createSanta(room.chair),cat=createCat(room.chair);
+  const santaScale=sizes.santa/1.56,catScale=sizes.cat/.45;
+  santa.root.scale.setScalar(1);santa.root.position.set(-.167,.60,.057);santa.root.rotation.y=.12;cat.root.position.set(.324,.642,.345);cat.root.rotation.y=.27;cat.root.scale.setScalar(1.14);
+  const small=createTree(roomRoot,true);small.position.set(-.65,.02,-.17);small.scale.setScalar(sizes.indoor/(roomScale*treeTip));
+  treeSurface('indoor-fir',small);
   surface('cottage-floor','ground',roomRoot,unit,[0,.015,0],[6.4,.09,4.2]);
   surface('mantel','wall',room.hearth,unit,[0,1.24,.41],[1.84,.16,.15]);
   surface('wallpaper','wall',roomRoot,unit,[0,2.45,-1.90],[6.4,4.9,.14]);
-  const gift=createGift(1.14);world.add(gift);gift.position.set(.85,.31,2.14);gift.visible=false;
+  const gift=createGift(1.14);world.add(gift);gift.scale.setScalar(sizes.giftLarge/1.14);gift.position.set(.95,.30,3.78);gift.visible=false;
   surface('final-gift','gift',gift,unit,[0,.52,0],[1.35,1.25,1.35]);
   const treasure=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:0xffda70,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
   treasure.position.set(0,1,.12);treasure.scale.setScalar(1.78);gift.add(treasure);treasure.visible=false;
@@ -219,17 +236,17 @@ export function village(scene){
   bead(bunny,cream,0,.30,0,.28,.29,.32);bead(bunny,cream,0,.60,.17,.25,.23,.23);
   for(const s of [-1,1]){bead(bunny,cream,s*.106,.86,.13,.081,.235,.074).rotation.z=-s*.14;bead(bunny,blushMat,s*.11,.88,.19,.040,.142,.024).rotation.z=-s*.14;
     bead(bunny,dark,s*.093,.63,.37,.026);bead(bunny,cream,s*.16,.092,.12,.12,.081,.17);}
-  bead(bunny,blushMat,0,.56,.401,.043,.027,.023);bead(bunny,snow,0,.26,-.31,.12);batch(bunny);
+  bead(bunny,blushMat,0,.56,.401,.043,.027,.023);bead(bunny,snow,0,.26,-.31,.12);bunny.scale.setScalar(sizes.bunny/1.09);batch(bunny);
   const penguin=group(world);bead(penguin,dark,0,.41,0,.30,.36,.25);bead(penguin,dark,0,.77,.018,.27,.25,.23);
   bead(penguin,cream,0,.43,.144,.226,.30,.124);
   for(const s of [-1,1]){bead(penguin,cream,s*.082,.77,.207,.092,.082,.042);bead(penguin,dark,s*.085,.79,.245,.028);bead(penguin,brass,s*.13,.092,.09,.112,.064,.168);
     bead(penguin,dark,s*.287,.45,0,.081,.205,.088).rotation.z=s*.31;}
-  bead(penguin,brass,0,.70,.266,.082,.046,.068);cyl(penguin,berry,0,.625,.01,.245,.26,.086,24);batch(penguin);
-  const robin=group(world,-7.9,1.02,4.1);bird(robin);robin.scale.setScalar(1.50);batch(robin);
-  const downhill=toy('sled',0);world.add(downhill);downhill.position.set(1.45,2.22,-7.35);downhill.rotation.set(.28,.21,0);batch(downhill);
+  bead(penguin,brass,0,.70,.266,.082,.046,.068);cyl(penguin,berry,0,.625,.01,.245,.26,.086,24);penguin.scale.setScalar(sizes.penguin/1.02);batch(penguin);
+  const robin=group(world,-7.9,1.02,4.1);bird(robin);robin.scale.setScalar(sizes.robin/.43);batch(robin);
+  const downhill=toy('sled',0);world.add(downhill);downhill.scale.setScalar(propScale.sled);downhill.position.set(1.45,2.22,-7.35);downhill.rotation.set(.28,.21,0);batch(downhill);
   // Birch seats, berry thickets and a swept skating loop give the near bank a use.
-  const bench=toy('bench',5);fixed.add(bench);bench.position.set(3.5,.13,7.8);bench.rotation.y=-.51;
-  const sled=toy('sled',0);fixed.add(sled);sled.position.set(-5.6,.10,8.8);sled.rotation.y=-.60;
+  const bench=toy('bench',5);fixed.add(bench);bench.scale.setScalar(propScale.bench);bench.position.set(7.2,.10,8.14);bench.rotation.y=-.51;
+  const sled=toy('sled',0);fixed.add(sled);sled.scale.setScalar(propScale.sled);sled.position.set(-5.6,.10,8.8);sled.rotation.y=-.60;
   for(const [x,z] of [[-6.9,8.2],[8.6,6.2],[-7.8,-1.4],[8.6,-3.7],[.2,9.9]]){
     for(let i=0;i<9;i++){const a=i*2.4,r=.22+.31*random(),px=x+r*Math.cos(a),pz=z+r*Math.sin(a),h=.35+random()*.4;
       beam(fixed,bark,[x,.08,z],[px,h,pz],.033);bead(fixed,pineGreen,px,h-.1,pz,.12,.067,.11);
@@ -256,7 +273,7 @@ export function village(scene){
   for(const h of houses){h.puffs=group(h.root);h.puffs.position.copy(h.chim.position);h.puffs.position.y+=1.1;
     for(let i=0;i<7;i++)bead(h.puffs,smokeMat,0,0,0,.1);h.puffs.visible=false;h.age=10;}
   const actors={bunny,penguin,robin},recent=new Map();
-  const festive={on:false,walk:0},walkFrom=new T.Vector3(),walkTo=new T.Vector3(-1.72,.38,2.04);
+  const festive={on:false,walk:0},walkFrom=new T.Vector3(),walkTo=new T.Vector3(-1.38,.50,3.73);
   const chairSanta=santa.root.position.clone(),chairCat=cat.root.position.clone();
   let open=false,lift=0,giftAge=-1;
   function windows(h,amount){h.root.traverse(o=>{if(o.material?.name==='window-'+h.id){o.material.emissiveIntensity=amount;o.material.color.setHex(amount<.3?0x92644a:0xffdc9b);}});}
@@ -294,8 +311,8 @@ export function village(scene){
       cottage.roof.visible=cottage.front.visible=lift<.985;cottage.interior.visible=lift>.04;
       if(cottage.interior.visible){room.update(t);room.flames.scale.y+=Math.max(0,1-(t-(recent.get('hearth')??-9)))*1.3;}
       if(cottage.interior.visible||festive.on){santa.update(t);cat.update(t);}
-      bunny.position.y=.145+.28*Math.max(0,Math.sin(t*2.7))**3;bunny.rotation.y=.2+.16*Math.sin(t*.78);
-      penguin.position.set(6.3+1.2*Math.sin(t*.38),.27,3.85+.48*Math.cos(t*.38));penguin.rotation.y=1.2*Math.cos(t*.38);
+      bunny.position.y=.075+.09*Math.max(0,Math.sin(t*2.7))**3;bunny.rotation.y=.2+.16*Math.sin(t*.78);
+      penguin.position.set(7.3+1.2*Math.sin(t*.38),.29,4.85+.48*Math.cos(t*.38));penguin.rotation.y=1.2*Math.cos(t*.38);
       robin.rotation.z=.07*Math.sin(t*2.2);
       for(const [id,a] of Object.entries(actors)){
         const age=t-(recent.get(id)??-4),bounce=Math.max(0,1-age/1.15);
@@ -306,12 +323,12 @@ export function village(scene){
       if(festive.on){
         festive.walk+=dt;cottage.hinge.rotation.y=-1.4*Math.sin(Math.PI*Math.min(1,festive.walk/2.8))**.6;const f=Math.min(1,festive.walk/3.3);
         santa.root.position.lerpVectors(walkFrom,walkTo,f);santa.root.position.y+=.16*Math.abs(Math.sin(t*6));
-        santa.root.scale.setScalar(1.16);santa.root.rotation.set(0,.48+.32*Math.sin(t*3),.13*Math.sin(t*6));
+        santa.root.scale.setScalar(santaScale);santa.root.rotation.set(0,.48+.32*Math.sin(t*3),.13*Math.sin(t*6));
         cat.root.position.copy(santa.root.position);cat.root.position.x-=.81;cat.root.position.y+=.09+.16*Math.abs(Math.sin(t*5));
-        cat.root.scale.setScalar(1.68);cat.root.rotation.set(0,1.6+Math.sin(t*4),.19*Math.sin(t*5));
-        bunny.position.x=-4.9+f*2.1;bunny.position.z=3.25+.3*f;
+        cat.root.scale.setScalar(catScale);cat.root.rotation.set(0,1.6+Math.sin(t*4),.19*Math.sin(t*5));
+        bunny.position.x=-4.9+f*2.1;bunny.position.z=3.25+.32*f;bunny.position.y+=.22*f;
         robin.position.x=-7.9+4.4*f;robin.position.z=4.1-.7*f;
-        penguin.position.lerp(new T.Vector3(2.45,.28,2.36),f*.96);
+        penguin.position.lerp(new T.Vector3(2.75,.29,3.08),f*.96);
       }else{bunny.position.x=-4.9;bunny.position.z=3.25;robin.position.x=-7.9;robin.position.z=4.1;}
       for(const h of houses){h.age+=dt;if(festive.on&&h.age>3.8)h.age=0;
         h.puffs.visible=h.age<3.8&&(h!==cottage||lift<.4);

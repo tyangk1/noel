@@ -44,17 +44,25 @@ export function celebrationSky(scene,starMap){
 }
 // A moving ribbon of warm points follows the outline of the sounding fir.
 export function treeLights(scene,starMap){
-  const positions=[],n=144;
-  for(let i=0;i<n;i++){const f=i/(n-1),a=f*Math.PI*10,r=1.11*(1-f)+.045;
-    positions.push(Math.cos(a)*r,.86+2.78*f,Math.sin(a)*r);}
-  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  const n=144;
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(3*n),3));
   const mat=new T.ShaderMaterial({uniforms:{t:{value:0},pixels:{value:1},map:{value:starMap}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`uniform float t;uniform float pixels;varying float fire;void main(){vec4 p=modelViewMatrix*vec4(position,1.);
     fire=.13+.87*pow(.5+.5*cos(position.y*7.-t*6.),3.);gl_PointSize=clamp(pixels*.25/-p.z,3.,27.)*(.48+fire);gl_Position=projectionMatrix*p;}`,
     fragmentShader:`uniform sampler2D map;varying float fire;void main(){float a=texture2D(map,gl_PointCoord).a;gl_FragColor=vec4(1.,.71+.25*fire,.30+.30*fire,a*fire);}`});
   const beads=new T.Points(geo,mat);beads.visible=false;scene.add(beads);
   beads.onBeforeRender=r=>{mat.uniforms.pixels.value=r.getCurrentViewport(new T.Vector4()).w;};
-  return {start(surface){if(!surface)return;surface.anchor.add(beads);beads.scale.set(surface.id==='square-fir'||surface.id==='indoor-fir'?1:surface.object.scale.x/1.14,surface.tip/3.72,surface.id==='square-fir'||surface.id==='indoor-fir'?1:surface.object.scale.x/1.14);beads.visible=true;},
+  return {start(surface){
+      if(!surface)return;
+      surface.anchor.add(beads);
+      const attr=geo.attributes.position;
+      for(let i=0;i<n;i++){
+        const f=i/(n-1),a=f*Math.PI*10,y=T.MathUtils.lerp(surface.base,surface.tip,f);
+        const r=surface.radiusAt(y,a)*1.015;
+        attr.setXYZ(i,r*Math.sin(a),y,r*Math.cos(a));
+      }
+      attr.needsUpdate=true;geo.computeBoundingSphere();beads.visible=true;
+    },
     update(t,on){mat.uniforms.t.value=t;if(!on)beads.visible=false;}};
 }
 export function celebrationEffects(world,starMap){

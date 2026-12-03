@@ -1,7 +1,56 @@
 import * as T from 'three';
 import { V, tau, rng, group, wood, matte, gold, mesh, cyl, lathe, ring, contact } from './craft.js';
 
-const levels = 11, tip = 3.72;
+import {treeTip as tip} from './scale.js';
+
+const levels = 11;
+// Sample the outermost needles in cylindrical cells, then bridge the small gaps
+// between whorls. The same profile drives raycasting and restored attachments.
+function needleShell(vertices) {
+  const rows=34,sectors=48,base=.65,grid=new Float32Array((rows+1)*sectors);
+  const tips=new Array(grid.length);
+  const index=(row,sector)=>row*sectors+(sector+sectors)%sectors;
+  for(let i=0;i<vertices.length;i+=3){
+    const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+    const row=Math.round((y-base)/(tip-base)*rows);
+    if(row<0||row>=rows)continue;
+    const bin=index(row,Math.round(Math.atan2(x,z)*sectors/tau));
+    const r=Math.hypot(x,z);
+    if(r>grid[bin]){grid[bin]=r;tips[bin]=V(x,y,z);}
+  }
+  const points=[],indices=[],radii=[];
+  for(let row=0;row<=rows;row++)for(let j=0;j<sectors;j++){
+    let radius=0;
+    for(let dy=-1;dy<=1;dy++)for(let da=-1;da<=1;da++){
+      const r=grid[index(T.MathUtils.clamp(row+dy,0,rows),j+da)];
+      radius=Math.max(radius,r*(1-.055*Math.abs(da)-.065*Math.abs(dy)));
+    }
+    radius=row===rows?.005:Math.max(.012,radius*.965);
+    radii.push(radius);
+    const a=tau*j/sectors;
+    points.push(radius*Math.sin(a),base+(tip-base)*row/rows,radius*Math.cos(a));
+    if(row<rows){const k=index(row,j),l=index(row,j+1);indices.push(k,l,k+sectors,l,l+sectors,k+sectors);}
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+  function radiusAt(y,a){
+    const row=T.MathUtils.clamp((y-base)/(tip-base)*rows,0,rows),j=(a/tau%1+1)%1*sectors;
+    const lo=Math.floor(row),hi=Math.min(lo+1,rows),col=Math.floor(j);
+    const at=r=>T.MathUtils.lerp(radii[index(r,col)],radii[index(r,col+1)],j-col);
+    return T.MathUtils.lerp(at(lo),at(hi),row-lo);
+  }
+  function needleTip(p){
+    const row=Math.round((p.y-base)/(tip-base)*rows);
+    const col=Math.round(Math.atan2(p.x,p.z)*sectors/tau);
+    let closest=null,distance=Infinity;
+    for(let dy=-1;dy<=1;dy++)for(let da=-1;da<=1;da++){
+      const b=tips[index(T.MathUtils.clamp(row+dy,0,rows),col+da)];
+      if(b){const d=p.distanceToSquared(b);if(d<distance){closest=b;distance=d;}}
+    }
+    return closest?p.copy(closest):p;
+  }
+  return {geometry,base,radiusAt,needleTip,maxRadius:Math.max(...radii)};
+}
 const active = { root: null, sockets: [] };
 export function getAttachPoints() {
   return active.sockets.map(p => active.root.localToWorld(p.clone()));
@@ -29,7 +78,7 @@ export function createTree(parent, indoor=false) {
     const k=verts.length/3, bend=a.clone().lerp(b,.48);
     verts.push(a.x,a.y,a.z,bend.x+side.x,bend.y+width*.24,bend.z+side.z,
       bend.x-side.x,bend.y+width*.24,bend.z-side.z,b.x,b.y,b.z);
-    deep.setHex(shade).multiplyScalar(.47*sun); pale.setHex(shade).multiplyScalar(1.04*sun);
+    deep.setHex(shade).multiplyScalar(.47*sun); pale.setHex(shade).multiplyScalar(1.18*sun);
     for (const col of [deep,pale,pale,pale]) colors.push(col.r,col.g,col.b);
     indices.push(k,k+1,k+2,k+2,k+1,k+3);
   }
@@ -82,5 +131,6 @@ export function createTree(parent, indoor=false) {
   g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3)); g.setIndex(indices); g.computeVertexNormals();
   mesh(root,g,matte(0xffffff,{vertexColors:true,side:T.DoubleSide,roughness:.81}));
+  root.userData.shell=needleShell(verts);
   return root;
 }

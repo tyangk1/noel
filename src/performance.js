@@ -4,6 +4,8 @@ import {family} from './catalog.js';
 import {getPlacedTreeItems,setNight,viewing} from './state.js';
 import {celebrationSky,celebrationEffects,treeLights} from './celebration.js';
 
+import {sizes,plinthRadius} from './scale.js';
+
 export function performanceFor(app){
   const {scene,village,globe,music,nav,editor}=app;
   const sky=celebrationSky(scene,globe.starMap),effects=celebrationEffects(scene,globe.starMap);
@@ -85,7 +87,7 @@ export function performanceFor(app){
     if(finale){
       const f=finale,after=f.age-f.endSong;
       if(after>=0&&!f.parade){f.parade=true;village.wake(t);
-        nav.focusOn(new T.Vector3(-1.4,2.4,.45),Math.max(14,5.8/(Math.tan(app.camera.fov*Math.PI/360)*app.camera.aspect)),{pitch:.31,yaw:.17,duration:2.1/speed});}
+        nav.focusOn(new T.Vector3(-1.5,sizes.hero*.36,.6),Math.max(sizes.hero*1.9,(plinthRadius+2.6)/(Math.tan(app.camera.fov*Math.PI/360)*app.camera.aspect)),{pitch:.31,yaw:.17,duration:2.1/speed});}
       while(f.lights<3&&after>=f.lights*.47)village.cascade(f.lights++);
       if(f.age>=11&&!f.wide){f.wide=true;nav.pullBack(5/speed);}
       if(f.age>=15)sky.reveal(Math.min(1,(f.age-15)/5.6));

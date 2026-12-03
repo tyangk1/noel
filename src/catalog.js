@@ -10,4 +10,3 @@ export const categories = {
 };
 export const kinds=Object.values(categories).flat();
 export const family=kind=>Object.keys(categories).find(key=>categories[key].includes(kind));
-export const scales=[.65,.82,1,1.28,1.62];
