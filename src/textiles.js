@@ -10,7 +10,7 @@ export function flake(c,x,y,r) {
 }
 export function wallpaper(){
   const map=texture(256,256,(c,w,h)=>{
-    c.fillStyle='#805958';c.fillRect(0,0,w,h);
+    c.fillStyle='#ab6357';c.fillRect(0,0,w,h);
     const r=rng(66);
     for(let i=0;i<15000;i++){c.fillStyle=r()>.5?'rgba(255,231,179,.055)':'rgba(68,28,27,.045)';c.fillRect(r()*w,r()*h,1.5,2);}
     for(const [x,y] of [[64,65],[192,193]]){

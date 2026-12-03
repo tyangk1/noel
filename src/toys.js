@@ -34,7 +34,8 @@ export function fir(p,h=1,far=false){
 export function lantern(p,x,y,z,s=1){
   const g=group(p,x,y,z);g.scale.setScalar(s);
   cyl(g,dark,0,.08,0,.27,.21,.16,6);
-  cyl(g,ember,0,.40,0,.255,.19,.52,6);
+  const glass=ember.clone();glass.name='lantern-glass';
+  cyl(g,glass,0,.40,0,.255,.19,.52,6);
   for(let i=0;i<6;i++){const a=i*tau/6;beam(g,brass,[.19*Math.sin(a),.13,.19*Math.cos(a)],[.26*Math.sin(a),.69,.26*Math.cos(a)],.03);}
   cyl(g,dark,0,.70,0,.31,.275,.08,6);cyl(g,dark,0,.84,0,.058,.33,.25,6);bead(g,brass,0,1.0,0,.064);return g;
 }
@@ -57,7 +58,8 @@ function snowman(p,m){
   const nose=cyl(p,matte(0xe28741),0,.96,.37,.006,.055,.18,12);nose.rotation.x=Math.PI/2;
   for(const y of [.36,.56])bead(p,dark,0,y,.437,.037);
   cyl(p,m,0,.704,0,.31,.34,.113,32);box(p,m,.18,.55,.29,.13,.32,.07,.029).rotation.z=.18;
-  cyl(p,dark,0,1.216,0,.36,.36,.052,32);cyl(p,m,0,1.35,0,.223,.246,.25,28);
+  const brim=dark.clone(),crown=m.clone();brim.name=crown.name='snow-cap';
+  cyl(p,brim,0,1.216,0,.36,.36,.052,32);cyl(p,crown,0,1.35,0,.223,.246,.25,28);
   for(const sign of [-1,1]){beam(p,bark,[sign*.40,.5,.015],[sign*.70,.81,.09],.046);beam(p,bark,[sign*.58,.69,.06],[sign*.61,.84,.02],.033);}
 }
 export function bird(p,m=berry){

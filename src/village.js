@@ -5,6 +5,7 @@ import {createTree} from './tree.js';
 import {createRoom} from './room.js';
 import {createSanta} from './santa.js';
 import {createCat} from './cat.js';
+import {lettering} from './celebration.js';
 import {createGift} from './ornaments.js';
 
 const hitMat=new T.MeshBasicMaterial({side:T.DoubleSide});
@@ -121,11 +122,13 @@ export function village(scene){
     surface('bridge-rail'+x,'rail',bridge,unit,[x,.87,0],[.15,.44,2.95]);
   }
   surface('bridge','ground',bridge,unit,[0,.35,0],[1.65,.18,3]);
-  function street(x,z,id){glow(x,2.39,z,1.65);pool(x,z,2.9,2.8);const l=lamp(world);l.position.set(x,.1,z);batch(l);surface(id,'lamp',l,unit,[0,1.26,0],[.32,2.55,.32]);}
+  const posts=new Map();
+  function street(x,z,id){const first=halos.children.length;glow(x,2.39,z,1.65);pool(x,z,2.9,2.8);const l=lamp(world);l.position.set(x,.1,z);batch(l);posts.set(id,{l,lights:halos.children.slice(first),lit:true});surface(id,'lamp',l,unit,[0,1.26,0],[.32,2.55,.32]);}
   [[-4,7.8],[-1.8,5.45],[-3.15,-.5],[3.2,-1.4],[8.95,1.52]].forEach(([x,z],i)=>street(x,z,'post'+i));
   function chalet(id,x,z,angle,w,d,h,body,roofTint,style){
     const root=group(world,x,.11,z);root.rotation.y=angle;
     const shell=group(root),front=group(root),roof=group(root), interior=group(root);
+    const windows=ember.clone();windows.name='window-'+id;
     const wall=matte(body), roofMat=matte(roofTint),doorMat=matte(style==='shop'?0x205d60:0x944652);
     const e=h*.67,rise=h*.37,edge=d/2+.04,trim=cream,frame=matte(0x79504b);
     const addSurface=(suffix,type,p,geom,pos,scale,extra)=>surface(id+suffix,type,p,geom,pos,scale,{house:id,...extra});
@@ -139,7 +142,7 @@ export function village(scene){
       box(front,trim,side*(w/2-.10),e/2,edge+.06,.15,e,.14,.018);
       for(const zz of [-d*.26,d*.22]){
         box(shell,frame,side*(w/2+.026),e*.55,zz,.14,e*.43,d*.29,.025);
-        box(shell,ember,side*(w/2+.102),e*.55,zz,.04,e*.34,d*.24);
+        box(shell,windows,side*(w/2+.102),e*.55,zz,.04,e*.34,d*.24);
         box(shell,trim,side*(w/2+.14),e*.55,zz,.05,.07,d*.24);box(shell,trim,side*(w/2+.14),e*.55,zz,.05,e*.34,.065);
         box(shell,snow,side*(w/2+.11),e*.325,zz,.30,.083,d*.32,.035);
       }
@@ -160,14 +163,15 @@ export function village(scene){
     box(chim,frame,0,.37,0,w*.16,.93,w*.16,.045);box(chim,berry,0,.84,0,w*.19,.15,w*.19,.035);box(chim,snow,0,.95,0,w*.20,.105,w*.20,.04);
     const doorX=style==='shop'?-w*.28:0,doorH=e*.68,doorW=w*.22;
     box(front,frame,doorX,doorH*.50,edge+.12,doorW+.15,doorH+.16,.16,.05);
-    box(front,doorMat,doorX,doorH*.49,edge+.21,doorW,doorH,.09,.065);
-    box(front,ember,doorX,doorH*.72,edge+.265,doorW*.61,doorH*.28,.038,.04);
-    bead(front,brass,doorX+doorW*.31,doorH*.39,edge+.28,.051);
-    addSurface('door','wall',front,unit,[doorX,doorH*.5,edge+.25],[doorW,doorH,.1],{paint:doorMat});
+    const hinge=group(front,doorX-doorW/2,0,edge+.21);
+    box(hinge,doorMat,doorW/2,doorH*.49,0,doorW,doorH,.09,.065);
+    box(hinge,windows,doorW/2,doorH*.72,.055,doorW*.61,doorH*.28,.038,.04);
+    bead(hinge,brass,doorW*.81,doorH*.39,.07,.051);
+    addSurface('door','wall',hinge,unit,[doorW/2,doorH*.5,.04],[doorW,doorH,.1],{paint:doorMat});
     for(const wx of style==='shop'?[w*.17]:[-w*.308,w*.308]){
       const ww=w*(style==='shop'?.49:.235),wy=e*.49,wh=e*.40;
       box(front,frame,wx,wy,edge+.12,ww+.17,wh+.17,.15,.045);
-      box(front,ember,wx,wy,edge+.205,ww,wh,.044,.03);
+      box(front,windows,wx,wy,edge+.205,ww,wh,.044,.03);
       for(const a of [-.167,.167])box(front,trim,wx+ww*a,wy,edge+.24,.055,wh,.046);
       box(front,trim,wx,wy,edge+.24,ww,.065,.046);
       box(front,snow,wx,wy-wh*.55,edge+.19,ww+.27,.12,.38,.05);
@@ -176,20 +180,20 @@ export function village(scene){
     }
     const attic=group(roof,0,e+rise*.35,edge+.14);
     cyl(attic,frame,0,0,0,w*.109,w*.109,.13,32).rotation.x=Math.PI/2;
-    cyl(attic,ember,0,0,.083,w*.081,w*.081,.06,32).rotation.x=Math.PI/2;
+    cyl(attic,windows,0,0,.083,w*.081,w*.081,.06,32).rotation.x=Math.PI/2;
     box(attic,trim,0,0,.13,.057,w*.16,.04);box(attic,trim,0,0,.13,w*.16,.057,.04);
     box(shell,bark,0,.05,edge+.28,w*.85,.12,.66,.04);
-    for(let i=0;i<13;i++){const xx=w*(i/12-.5);bead(front,ember,xx,e-.11-.17*Math.sin(i*Math.PI/12),edge+.23,.043,.071,.04);}
+    for(let i=0;i<13;i++){const xx=w*(i/12-.5);bead(front,windows,xx,e-.11-.17*Math.sin(i*Math.PI/12),edge+.23,.043,.071,.04);}
     cord(front,pineGreen,[[-w*.49,e-.09,edge+.23],[0,e-.28,edge+.23],[w*.49,e-.09,edge+.23]],.043,22);
     if(style==='shop'){const sign=group(front,w*.43,e*.79,edge+.52);box(sign,brass,0,.27,-.18,.06,.06,.65);
       cyl(sign,pineGreen,0,0,0,.36,.36,.09,32).rotation.x=Math.PI/2;
       for(const a of [-.12,.12]){const loop=ring(sign,brass,a,.025,.066,.138,.046);loop.rotation.z=a*3;}
       beam(sign,brass,[-.20,-.11,.067],[.14,.10,.067],.067);}
-    for(const g of [shell,roof,front])batch(g);
+    hinge.removeFromParent();for(const g of [hinge,shell,roof,front])batch(g);front.add(hinge);
         interior.visible=false;
     const doorGlow=root.localToWorld(new T.Vector3(0,.05,edge+.65));
     pool(doorGlow.x,doorGlow.z,w*1.1,2.2);
-    const house={id,root,front,roof,interior,h};houses.push(house);return house;
+    const house={id,root,front,roof,interior,h,chim,windows,hinge};houses.push(house);return house;
   }
   const cottage=chalet('cottage',-5.75,-3.35,.30,5.25,3.65,4.9,0xb65f59,0x416865,'home');
   chalet('bakery',5.25,-4.6,-.23,3.6,3.0,4.0,0xdd9a67,0x934b56,'shop');
@@ -204,7 +208,12 @@ export function village(scene){
   surface('cottage-floor','ground',roomRoot,unit,[0,.015,0],[6.4,.09,4.2]);
   surface('mantel','wall',room.hearth,unit,[0,1.24,.41],[1.84,.16,.15]);
   surface('wallpaper','wall',roomRoot,unit,[0,2.45,-1.90],[6.4,4.9,.14]);
-  const gift=createGift(.5);roomRoot.add(gift);gift.position.set(-1,.04,.50);gift.visible=false;
+  const gift=createGift(1.14);world.add(gift);gift.position.set(.85,.31,2.14);gift.visible=false;
+  surface('final-gift','gift',gift,unit,[0,.52,0],[1.35,1.25,1.35]);
+  const treasure=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:0xffda70,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+  treasure.position.set(0,1,.12);treasure.scale.setScalar(1.78);gift.add(treasure);treasure.visible=false;
+  const wish=new T.Sprite(new T.SpriteMaterial({map:texture(1024,220,(c,w,h)=>lettering(c,w/2,h*.43,w*.94)),transparent:true,depthWrite:false,toneMapped:false}));
+  wish.position.set(0,1.62,.18);wish.scale.set(2.75,.60,1);wish.visible=false;gift.add(wish);
   // Animals share the same felt-like oval bodies, bead eyes and stitched details as the room.
   const bunny=group(world,-4.9,.15,3.25);
   bead(bunny,cream,0,.30,0,.28,.29,.32);bead(bunny,cream,0,.60,.17,.25,.23,.23);
@@ -243,17 +252,72 @@ export function village(scene){
   surface('hearth','wall',room.hearth,unit,[0,.66,0],[1.68,1.32,.59]);
   surface('park-bench','prop',bench,unit,[0,.44,0],[1.51,.10,.56]);
   surface('red-sled','prop',sled,unit,[0,.32,0],[.69,.095,1.17]);  batch(fixed);
-  let open=false,lift=0;
-  return {world,surfaces,surface,treeSurface,cottage,big,base,roomRoot,
+  const smokeMat=new T.MeshBasicMaterial({color:0xffeee3,transparent:true,opacity:.38,depthWrite:false});
+  for(const h of houses){h.puffs=group(h.root);h.puffs.position.copy(h.chim.position);h.puffs.position.y+=1.1;
+    for(let i=0;i<7;i++)bead(h.puffs,smokeMat,0,0,0,.1);h.puffs.visible=false;h.age=10;}
+  const actors={bunny,penguin,robin},recent=new Map();
+  const festive={on:false,walk:0},walkFrom=new T.Vector3(),walkTo=new T.Vector3(-1.72,.38,2.04);
+  const chairSanta=santa.root.position.clone(),chairCat=cat.root.position.clone();
+  let open=false,lift=0,giftAge=-1;
+  function windows(h,amount){h.root.traverse(o=>{if(o.material?.name==='window-'+h.id){o.material.emissiveIntensity=amount;o.material.color.setHex(amount<.3?0x92644a:0xffdc9b);}});}
+  function post(id,on){const p=posts.get(id);if(!p)return;p.lit=on;
+    p.lights.forEach(o=>o.visible=on);p.l.traverse(o=>{if(o.material?.name==='lantern-glass'){o.material.emissiveIntensity=on?1.8:0;o.material.color.setHex(on?0xffdf9d:0x3c474c);}});}
+  function houseLight(h){windows(h,3.3);h.age=0;}
+  function restoreActors(){
+    festive.on=false;cottage.hinge.rotation.y=0;room.chair.add(santa.root,cat.root);santa.root.position.copy(chairSanta);cat.root.position.copy(chairCat);
+    santa.root.rotation.set(0,.12,0);cat.root.rotation.set(0,.27,0);santa.root.scale.setScalar(1);cat.root.scale.setScalar(1.14);santa.sleep();
+  }
+  function parade(t){
+    if(!festive.on){festive.on=true;festive.walk=0;world.add(santa.root,cat.root);walkFrom.copy(cottage.root.localToWorld(new T.Vector3(0,.12,2.04)));}
+    santa.wake(t);
+  }
+  function react(id,t){
+    if(id==='final-gift'&&gift.visible){giftAge=0;wish.visible=treasure.visible=true;return true;}
+    if(posts.has(id)){post(id,!posts.get(id).lit);return true;}
+    const h=houses.find(h=>h.id===id);if(h){houseLight(h);return true;}
+    if(!['santa','cat','hearth','bunny','robin','penguin','pond'].includes(id))return false;
+    if(id==='pond')id='penguin';recent.set(id,t);
+    if(id==='santa')santa.stir(t);if(id==='cat')cat.stir(t);
+    return true;
+  }
+  return {world,surfaces,surface,treeSurface,cottage,big,base,roomRoot,giftObject:gift,react,
+    begin(){restoreActors();gift.visible=wish.visible=treasure.visible=false;giftAge=-1;gift.userData.lid.rotation.x=0;houses.forEach(h=>windows(h,.18));for(const id of posts.keys())post(id,false);},
+    cascade(i){if(houses[i])houseLight(houses[i]);[...posts.keys()].filter((_,n)=>n%houses.length===i).forEach(k=>post(k,true));},
+    settle(){festive.walk=5;},get giftOpen(){return giftAge>=0;},
+
     cottagePoint:roomRoot.localToWorld(new T.Vector3(.0,1.66,0)),cottageAngle:cottage.root.rotation.y,
-    night(on){halos.visible=on;},open(value){open=value;},wake(t){santa.wake(t);},gift(){gift.visible=true;},snow(on){room.snow.visible=on;},
+    night(on){halos.visible=on;},open(value){open=value;},wake(t){parade(t);},gift(){gift.visible=true;},snow(on){room.snow.visible=on;},
     update(t,dt){
-      lift=T.MathUtils.damp(lift,+open,5,dt);cottage.roof.position.y=lift*5;
-      cottage.roof.visible=lift<.88;cottage.front.visible=lift<.18;cottage.interior.visible=lift>.1;
-      if(cottage.interior.visible){room.update(t);santa.update(t);cat.update(t);}
+      lift=T.MathUtils.damp(lift,+open,3.7,dt);
+      cottage.roof.position.set(0,3.8*lift,-4.8*lift);cottage.roof.rotation.x=-.34*lift;cottage.roof.scale.setScalar(1-lift*.98);
+      cottage.front.position.set(0,-lift*3.8,lift*.45);cottage.front.scale.y=1-lift*.50;
+      cottage.roof.visible=cottage.front.visible=lift<.985;cottage.interior.visible=lift>.04;
+      if(cottage.interior.visible){room.update(t);room.flames.scale.y+=Math.max(0,1-(t-(recent.get('hearth')??-9)))*1.3;}
+      if(cottage.interior.visible||festive.on){santa.update(t);cat.update(t);}
       bunny.position.y=.145+.28*Math.max(0,Math.sin(t*2.7))**3;bunny.rotation.y=.2+.16*Math.sin(t*.78);
       penguin.position.set(6.3+1.2*Math.sin(t*.38),.27,3.85+.48*Math.cos(t*.38));penguin.rotation.y=1.2*Math.cos(t*.38);
       robin.rotation.z=.07*Math.sin(t*2.2);
+      for(const [id,a] of Object.entries(actors)){
+        const age=t-(recent.get(id)??-4),bounce=Math.max(0,1-age/1.15);
+        if(id==='penguin'){a.rotation.y+=6.28*Math.min(1,age/1.15);a.position.x+=bounce*Math.sin(age*3);}
+        if(id==='bunny')a.position.y+=bounce*Math.abs(Math.sin(age*9))*.84;
+        if(id==='robin'){a.position.y=1.02+bounce*Math.abs(Math.sin(age*4))*.95;a.rotation.z+=bounce*Math.sin(age*35)*.35;}
+      }
+      if(festive.on){
+        festive.walk+=dt;cottage.hinge.rotation.y=-1.4*Math.sin(Math.PI*Math.min(1,festive.walk/2.8))**.6;const f=Math.min(1,festive.walk/3.3);
+        santa.root.position.lerpVectors(walkFrom,walkTo,f);santa.root.position.y+=.16*Math.abs(Math.sin(t*6));
+        santa.root.scale.setScalar(1.16);santa.root.rotation.set(0,.48+.32*Math.sin(t*3),.13*Math.sin(t*6));
+        cat.root.position.copy(santa.root.position);cat.root.position.x-=.81;cat.root.position.y+=.09+.16*Math.abs(Math.sin(t*5));
+        cat.root.scale.setScalar(1.68);cat.root.rotation.set(0,1.6+Math.sin(t*4),.19*Math.sin(t*5));
+        bunny.position.x=-4.9+f*2.1;bunny.position.z=3.25+.3*f;
+        robin.position.x=-7.9+4.4*f;robin.position.z=4.1-.7*f;
+        penguin.position.lerp(new T.Vector3(2.45,.28,2.36),f*.96);
+      }else{bunny.position.x=-4.9;bunny.position.z=3.25;robin.position.x=-7.9;robin.position.z=4.1;}
+      for(const h of houses){h.age+=dt;if(festive.on&&h.age>3.8)h.age=0;
+        h.puffs.visible=h.age<3.8&&(h!==cottage||lift<.4);
+        if(h.puffs.visible)h.puffs.children.forEach((p,i)=>{const f=Math.min(1,Math.max(0,(h.age-i*.17)/2.5));p.position.set(f*f*.8,f*2.2,.09*Math.sin(i+f*5));p.scale.setScalar(Math.sin(f*Math.PI)*(.19+f*.31));});}
+      if(giftAge>=0){giftAge+=dt;const f=Math.min(1,giftAge/.60);gift.userData.lid.rotation.x=-1.96*f-.22*Math.sin(f*Math.PI);wish.position.y=2.05+.18*f+.035*Math.sin(t*3);treasure.scale.setScalar(1.55+.25*Math.sin(t*5));}
+
     }};
 }
 const blushMat=matte(0xe9a496);

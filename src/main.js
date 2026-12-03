@@ -1,7 +1,9 @@
 import {createScene,setNight,setLightsOn,wakeSanta,showGift,snowOutside,focusOn,getPlacedTreeItems} from './scene.js';
+import {performanceFor} from './performance.js';
 import {interfaceFor} from './interface.js';
 import {state,serialize,deserialize,applyState} from './state.js';
-const app=createScene(document.querySelector('#world')),ui=interfaceFor(app);
+const app=createScene(document.querySelector('#world'));app.performance=performanceFor(app);
+const ui=interfaceFor(app);
 window.noel={setNight,setLightsOn,wakeSanta,showGift,snowOutside,focusOn,getPlacedTreeItems,serialize,deserialize,applyState};
 if(new URLSearchParams(location.search).has('debug')){
   window.review={app,ui,state};let lights=false,flakes=false;

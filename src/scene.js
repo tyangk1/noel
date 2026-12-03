@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {instrument} from './music.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createPost} from './post.js';
 import {village} from './village.js';
@@ -24,7 +25,7 @@ function softwareFinish(reflection){
         envMap:polished?reflection:null,combine:T.MixOperation,reflectivity:.14,
         emissiveIntensity:source.emissiveIntensity,
       });
-      m.color=source.color;m.emissive=source.emissive;materials.set(source,m);
+      m.name=source.name;m.color=source.color;m.emissive=source.emissive;materials.set(source,m);
     }
     part.material=materials.get(source);
   });
@@ -63,20 +64,21 @@ export function createScene(canvas){
   const finish=software?softwareFinish(reflection.texture):null;
   finish?.(scene);
   if(software)scene.add(new T.AmbientLight(0xffe6d1,.72));
-  const editor=decoration(scene,world,camera,canvas,finish),composer=createPost(renderer,scene,camera,software?2:4);
+  const music=instrument(),editor=decoration(scene,world,camera,canvas,finish,music),composer=createPost(renderer,scene,camera,software?2:4);
   if(software)composer.passes[1].enabled=false;
   let time=0,last=0,slow=0,frames=0,quality=software?3:0,first=true,theme=null,festive=0;
   function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;nav.resize(w/h);renderer.setSize(w,h,false);composer?.setSize(w,h);}
   resize();window.addEventListener('resize',resize);
+  const lightOffset=new T.Vector3();
   function lighting(){
-    const n=state.night;globe.night(n);world.night(n);theme=n;
-    sky.color.setHex(n?0xaccef3:0xfff4e2);sky.groundColor.setHex(n?0x776e86:0xbaa998);sky.intensity=n?.64:1.71;
-    key.color.setHex(n?0xbbcdf2:0xffead1);key.intensity=(n?1.02:2.77)+festive*.48;
+    const n=state.night;lightOffset.set(n?-10:-17,n?21:10,n?14:8);globe.night(n);world.night(n);theme=n;
+    sky.color.setHex(n?0xaccef3:0xb4dcff);sky.groundColor.setHex(n?0x776e86:0x91aaca);sky.intensity=n?.64:1.12;
+    key.color.setHex(n?0xbbcdf2:0xffdf9b);key.intensity=(n?1.02:2.65)+festive*.48;
     scene.environmentIntensity=n?.24:.62;rim.intensity=n?.78:.65;document.body.classList.toggle('day',!n);
   }
   onChange(()=>{renderer.shadowMap.needsUpdate=true;if(theme!==state.night)lighting();});lighting();
   function cottage(){
-    world.open(true);nav.focusOn(world.cottagePoint,Math.max(4.6,1.52/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{yaw:world.cottageAngle,pitch:.15});
+    world.open(true);nav.focusOn(world.cottagePoint,Math.max(7.3,3.18/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{yaw:world.cottageAngle,pitch:.24,duration:1.05});
   }
   function focusOn(object){
     if(typeof object==='number'){const p=editor.worldPoint(object);if(p)nav.focusOn(p,Math.min(nav.distance,2.2));return;}
@@ -84,17 +86,19 @@ export function createScene(canvas){
     const s=typeof object==='string'?world.surfaces.get(object):null;
     const o=s?.anchor||object;if(!o)return;
     if(o.isVector3){nav.focusOn(o);return;}
-    if(o.isObject3D){const p=o.getWorldPosition(new T.Vector3());if(s?.type==='tree'){p.y+=s.tip*o.getWorldScale(new T.Vector3()).y*.49;nav.focusOn(p,Math.max(5.8,(s.id==='square-fir'?3.0:1.2)/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{pitch:.22});}
+    if(o.isObject3D){const p=o.getWorldPosition(new T.Vector3());if(s?.type==='tree'){p.y+=s.tip*o.getWorldScale(new T.Vector3()).y*.49;nav.focusOn(p,Math.max(5.8,s.tip*o.getWorldScale(new T.Vector3()).y*1.63,(s.id==='square-fir'?3.0:1.2)/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)),{pitch:.22});}
       else nav.focusOn(p,4);}
   }
-  const view={scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
+  const view={music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
     wake(){world.wake(time);},lights(on){festive=+!!on;lighting();},frame:null};
   live=view;
   function render(ms){
     const elapsed=last?(ms-last)/1000:0;last=ms;const dt=Math.min(elapsed,.16);time+=dt;
     nav.update(dt);const nearPlane=Math.max(.024,Math.min(2,nav.distance*.023));if(Math.abs(camera.near-nearPlane)>.004){camera.near=nearPlane;camera.updateProjectionMatrix();}const near=nav.focus.distanceTo(world.cottagePoint);
-    if(nav.mode==='world'&&near<3&&nav.distance<18)world.open(true);
-    else if(near>4.6||nav.distance>nav.overview*.86)world.open(false);
+    const approach=nav.destination.distanceTo(world.cottagePoint);
+    if(nav.mode==='world'&&approach<2.2&&nav.targetDistance<22)world.open(true);
+    else if(approach>4.6||nav.targetDistance>nav.overview*.86)world.open(false);
+    view.tick?.(dt,time);music.ambience(time,Math.max(0,1-near/5)*Math.max(0,1-nav.distance/nav.overview),Math.min(1,nav.distance/nav.overview));
     world.update(time,dt);globe.update(dt,time,nav.glass,camera);editor.update(time);
     key.target.position.copy(nav.focus);key.position.copy(nav.focus).add(lightOffset);
     const span=T.MathUtils.clamp(nav.distance*.55,3.2,17);
@@ -119,7 +123,7 @@ export function createScene(canvas){
     }
   }
   const shadowFocus=new T.Vector3();let shadowRange=0,lastShadow=-1;
-  const lightOffset=new T.Vector3(-10,21,14);renderer.setAnimationLoop(render);
+  renderer.setAnimationLoop(render);
   document.addEventListener('visibilitychange',()=>{last=0;slow=frames=0;renderer.setAnimationLoop(document.hidden?null:render);});
   return view;
 }

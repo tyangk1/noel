@@ -7,13 +7,18 @@ import {palette,family,scales} from './catalog.js';
 
 const up=new T.Vector3(0,1,0),front=new T.Vector3(0,0,1),v=a=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
-export function decoration(scene,village,camera,canvas,finish){
+export function decoration(scene,village,camera,canvas,finish,music){
   const {surfaces}=village,ray=new T.Raycaster(),models=new Map(),built=new Map(),anchors=new Map(),drawn=group(scene);
   let visibleInstances=[],strokes=[],preview=null,previewKind='';
+  const pieces=new Map(), ringing=new Map(), lampsOff=new Set();
+  const events={};let clock=0,chasing=false;
   const strokeCache=new Map();
   const active=o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;};
   function template(kind,colour){
-    const key=kind+colour;if(!models.has(key)){const root=toy(kind,colour);batch(root);finish?.(root);root.updateMatrixWorld(true);models.set(key,root);}
+    const key=kind+colour;if(!models.has(key)){const root=toy(kind,colour);batch(root);finish?.(root);
+      root.traverse(p=>{if(p.material?.name==='lantern-glass'){
+        p.material=new T.MeshBasicMaterial({color:new T.Color(2.15,1.57,.71)});p.material.name='lantern-glass';
+      }});root.updateMatrixWorld(true);models.set(key,root);}
     return models.get(key);
   }
   function coordinates(x,y){
@@ -57,8 +62,8 @@ export function decoration(scene,village,camera,canvas,finish){
     const normal=v(o.normal).applyNormalMatrix(new T.Matrix3().getNormalMatrix(anchor.matrixWorld));
     const f=family(o.kind),size=scales[o.size],obj=new T.Object3D();
     let scale=size;
-    if(f==='ornaments'){scale*=o.parent==='square-fir'?1.85:1.16;p.addScaledVector(normal,.13*scale);obj.rotation.y=Math.atan2(normal.x,normal.z);}
-    if(f==='toppers'){scale*=o.parent==='square-fir'?3.8:2.35;p.y+=.17*scale;obj.rotation.y=.15;}
+    if(f==='ornaments'){scale*=o.parent==='square-fir'?1.06:.66;p.addScaledVector(normal,.13*scale);obj.rotation.y=Math.atan2(normal.x,normal.z);}
+    if(f==='toppers'){scale*=o.parent==='square-fir'?1.90:1.17;p.y+=.17*scale;obj.rotation.y=.15;}
     if(f==='props'){
       if(['wreath','stocking'].includes(o.kind)){obj.quaternion.setFromUnitVectors(front,normal);p.addScaledVector(normal,.08);}
       else{obj.quaternion.setFromUnitVectors(up,normal);p.addScaledVector(normal,.006);}
@@ -82,8 +87,8 @@ export function decoration(scene,village,camera,canvas,finish){
   const bulbs=new Map(),animated=[];
   function bulbMaterial(mode,i,col){
     const c=mode==='rainbow'?['#ffc87d','#fb6777','#8edbaa','#8fbcff'][i%4]:mode==='warm'?'#ffda95':palette[col];
-    const phase=mode==='chase'?i%6:mode==='twinkle'?i%3:0,key=mode+c+phase;
-    if(!bulbs.has(key)){const m=matte(c,{emissive:c,emissiveIntensity:1.9,roughness:.30});bulbs.set(key,m);if(mode==='chase'||mode==='twinkle')animated.push([m,mode,phase]);}
+    const phase=i%6,key=mode+c+phase;
+    if(!bulbs.has(key)){const m=matte(c,{emissive:c,emissiveIntensity:1.9,roughness:.30});bulbs.set(key,m);animated.push([m,mode,phase]);}
     return bulbs.get(key);
   }
   const pip=new T.SphereGeometry(1,9,6);
@@ -108,6 +113,7 @@ export function decoration(scene,village,camera,canvas,finish){
   }
   function removeStroke(o){if(!o)return;o.removeFromParent();o.traverse(n=>n.geometry?.dispose());o.userData.tint.dispose();}
   function refresh(){
+    pieces.clear();ringing.clear();
     for(const [id,o] of anchors){surfaces.delete(id);o.removeFromParent();}anchors.clear();
     for(const o of visibleInstances){o.dispose();o.removeFromParent();}visibleInstances=[];
     const sets=new Map(),pending=state.items.slice();
@@ -124,7 +130,13 @@ export function decoration(scene,village,camera,canvas,finish){
       const [first]=entries[0],model=template(first.kind,first.colour),inverse=mount.matrixWorld.clone().invert();
       model.traverse(part=>{if(!part.isMesh)return;
         const o=new T.InstancedMesh(part.geometry,part.material,entries.length);o.userData.ids=entries.map(([i])=>i.id);
-        entries.forEach(([,m],i)=>o.setMatrixAt(i,inverse.clone().multiply(m).multiply(part.matrixWorld)));
+        entries.forEach(([item,m],i)=>{
+          const base=inverse.clone().multiply(m),local=part.matrixWorld;
+          const piece={mesh:o,i,base,local,hat:part.material.name==='snow-cap',lamp:part.material.name==='lantern-glass'};
+          if(!pieces.has(item.id))pieces.set(item.id,[]);pieces.get(item.id).push(piece);
+          o.setMatrixAt(i,base.clone().multiply(local));
+          o.setColorAt(i,new T.Color(piece.lamp&&lampsOff.has(item.id)?0x242633:0xffffff));
+        });
         o.castShadow=o.receiveShadow=true;mount.add(o);visibleInstances.push(o);o.computeBoundingSphere();
       });
     }
@@ -178,10 +190,14 @@ export function decoration(scene,village,camera,canvas,finish){
     if(!old&&state.items.length+state.strokes.length>=300&&!(family(kind)==='toppers'&&state.items.some(o=>o.parent===data.parent&&family(o.kind)==='toppers')))return false;
     edit(s=>{
       if(family(kind)==='toppers')s.items=s.items.filter(o=>o.id===id||family(o.kind)!=='toppers'||o.parent!==data.parent);
-      if(old)Object.assign(old,data);else s.items.push({...data,id:nextId(s)});
-    });return true;
+      if(old)Object.assign(old,data);else{
+        if(h.surface.type==='tree')data.note=music.stamp();
+        s.items.push({...data,id:nextId(s)});
+      }
+    });if(!old)events.placed?.(state.items.at(-1));return true;
   }
   function action(id,what){
+    let copy;
     edit(s=>{const o=s.items.find(i=>i.id===id);if(!o)return;
       if(what==='delete')cascade(s,id);
       if(what==='colour')o.colour=(o.colour+1)%12;
@@ -190,9 +206,11 @@ export function decoration(scene,village,camera,canvas,finish){
       if(what==='duplicate'&&family(o.kind)!=='toppers'&&s.items.length+s.strokes.length<300){
         const pos=o.position.slice(),surf=surfaces.get(o.parent);
         if(surf?.type==='tree'){const a=.31,x=pos[0],z=pos[2];pos[0]=x*Math.cos(a)+z*Math.sin(a);pos[2]=z*Math.cos(a)-x*Math.sin(a);}
-        else pos[0]+=.32; s.items.push({...o,id:nextId(s),position:pos,normal:o.normal.slice()});
+        else pos[0]+=.32;
+        copy={...o,id:nextId(s),note:surf?.type==='tree'?music.stamp():undefined,position:pos,normal:o.normal.slice()};s.items.push(copy);
       }
     });
+    if(copy)events.placed?.(copy);
   }
   let lines=[],currentLine=null,eraseSet=new Set();
   const guides=[];
@@ -213,6 +231,7 @@ export function decoration(scene,village,camera,canvas,finish){
     if(line.points.length>1){const a=v(line.points.at(-2)),b=v(last),u=b.clone().sub(a).normalize(),w=p.clone().sub(b).normalize();
       if(u.dot(w)>.988&&a.distanceTo(p)<.65)line.points.pop();}
     line.points.push(q);
+    if(['lights','garlands'].includes(family(kind)))music.brush(p.y/(h.surface.tip||4));
     const guide=guides.at(-1);guide.geometry.dispose();
     guide.geometry=new T.BufferGeometry().setFromPoints(line.points.map(v));
   }
@@ -235,8 +254,27 @@ export function decoration(scene,village,camera,canvas,finish){
       s.paint[h.surface.id]=previous===undefined?colour:(previous+1)%palette.length;
     });
   }
-  function update(t){for(const [m,mode,phase] of animated)m.emissiveIntensity=mode==='chase'?.48+2.3*Math.max(0,Math.cos(t*4-phase)):1.30+.97*Math.sin(t*2.3+phase*2);}
+  const transform=new T.Matrix4(),shift=new T.Matrix4(),tint=new T.Color();
+  function flash(id){if(pieces.has(id))ringing.set(id,clock);}
+  function toggleLamp(id){
+    if(lampsOff.has(id))lampsOff.delete(id);else lampsOff.add(id);
+    for(const p of pieces.get(id)||[])if(p.lamp){p.mesh.setColorAt(p.i,tint.setHex(lampsOff.has(id)?0x171927:0xffffff));p.mesh.instanceColor.needsUpdate=true;}
+  }
+  function update(t){
+    clock=t;
+    for(const [m,mode,phase] of animated)m.emissiveIntensity=chasing||mode==='chase'?.5+3.8*Math.max(0,Math.cos(t*8-phase)):mode==='twinkle'?1.3+.97*Math.sin(t*2.3+phase*2):1.9;
+    for(const [id,start] of ringing){
+      const age=t-start,amp=Math.max(0,1-age/1.25),angle=Math.sin(age*17)*amp*.34;
+      for(const p of pieces.get(id)||[]){
+        transform.makeRotationZ(angle);
+        if(p.hat)transform.multiply(shift.makeTranslation(0,.45*Math.sin(Math.PI*Math.min(age/.9,1)),0));
+        p.mesh.setMatrixAt(p.i,shift.copy(p.base).multiply(transform).multiply(p.local));
+        p.mesh.setColorAt(p.i,tint.setRGB(1+2*amp,1+1.1*amp,1+.42*amp));
+        p.mesh.instanceColor.needsUpdate=p.mesh.instanceMatrix.needsUpdate=true;
+      }if(!amp)ringing.delete(id);
+    }
+  }
   function worldPoint(id){const o=state.items.find(it=>it.id===id);return o?new T.Vector3().setFromMatrixPosition(matrix(o)):null;}
   onChange(refresh);refresh();
-  return {hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,refresh};
+  return {flash,toggleLamp,events,chase(on){chasing=on;},hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,refresh};
 }

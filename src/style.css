@@ -33,4 +33,21 @@ button:focus-visible{outline:2px solid #fff1bd;outline-offset:2px}button:active{
 #loader i{width:34px;height:42px;background:#ffe9b8;clip-path:polygon(50% 0,58% 39%,100% 50%,58% 57%,50% 100%,41% 58%,0 50%,41% 40%);animation:pulse 1.2s ease-in-out infinite alternate}
 .ready #loader{opacity:0;visibility:hidden}@keyframes pulse{from{opacity:.45;transform:scale(.81)}to{opacity:1;transform:scale(1.08)}}
 .day .crest,.day .frame{color:#665a43}.returning{position:fixed;z-index:20;pointer-events:none;width:48px;height:48px;transition:transform .28s ease-in,opacity .28s}
+
+#actions{display:none;position:absolute;right:26px;top:calc(91px + env(safe-area-inset-top));flex-direction:column;gap:5px}
+.inside #actions{display:flex}#actions button{width:44px;height:44px}#actions svg{width:19px}
+body:not(.inside) [data-action=carol]{display:none}
+#actions [data-action=finale],#end-controls [data-action=own]{background:radial-gradient(ellipse at 34% 20%,#806846,#374444 75%);border-color:#dfc087;box-shadow:inset 0 0 0 3px #423f36,0 0 17px #e9b85654}
+#end-controls{position:absolute;bottom:max(33px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+.performing #top,.performing #actions,.performing #history,.performing #tools,.performing #entry,.performing #menu,
+.viewer #top,.viewer #actions,.viewer #history,.viewer #tools,.viewer #entry,.viewer #menu{display:none}
+#photo-sheet{position:absolute;z-index:2;top:calc(92px + env(safe-area-inset-top));right:78px;display:flex;gap:4px;padding:6px;background:var(--glass);border:1px solid var(--rim);border-radius:28px}
+#photo-sheet button{width:44px;height:44px;border:0;box-shadow:none}
+#photo-overlay{position:fixed;inset:0;z-index:5;background:#0a1722f7;display:grid;place-items:center;touch-action:auto}
+#photo-overlay img{display:block;max-width:100%;max-height:100%;object-fit:contain;user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default;touch-action:auto}
+#photo-overlay button{position:absolute;right:20px;top:calc(20px + env(safe-area-inset-top))}
+.shutter-flash{position:fixed;inset:0;z-index:12;background:#fffaf1;pointer-events:none}
+.sounding svg{animation:pulse .5s ease infinite alternate}
+@media(min-width:700px){#actions{right:38px}#photo-sheet{right:90px}}
+
 @media(min-width:700px){#tools{bottom:max(30px,env(safe-area-inset-bottom))}#categories{gap:6px;padding:7px 10px}#top{left:38px;right:38px}#history{left:38px}}

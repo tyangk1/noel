@@ -1,4 +1,10 @@
 const paths={
+  play:'<path d="m8 4 12 8-12 8z" fill="currentColor" stroke="none"/>',
+  carol:'<path d="M6 17V6l10-2v10M6 9l10-2"/><ellipse cx="4" cy="18" rx="2.5" ry="2"/><ellipse cx="14" cy="15" rx="2.5" ry="2"/><path d="m19 3 .9 2.1L22 6l-2.1.9L19 9l-.9-2.1L16 6l2.1-.9Z" fill="currentColor"/>',
+  camera:'<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.8"/>',
+  share:'<path d="M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/>',
+  square:'<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  story:'<rect x="7" y="2" width="10" height="20" rx="2"/>',
   home:'<path d="m3 10 9-7 9 7M5.5 9v11h5v-6h3v6h5V9"/>',
   sound:'<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m2.7-11q6.8 7 0 14"/>',
   mute:'<path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/>',

@@ -56,6 +56,6 @@ export function navigation(camera){
     }
     camera.lookAt(focus);camera.updateMatrixWorld();
   }
-  return {resize,home,enter,orbit,pan,zoom,focusOn,update,focus,get flying(){return !!flight;},get mode(){return mode;},get distance(){return dist;},
-    get overview(){return overviewDist;},get glass(){return mode==='globe'?1:T.MathUtils.smoothstep(dist,overviewDist*1.015,globeDist*.998);}};
+  return {pullBack(duration=5){focusOn(V(0,7.3,0),globeDist,{yaw:.12,pitch:.19,duration});},resize,home,enter,orbit,pan,zoom,focusOn,update,focus,get flying(){return !!flight;},get mode(){return mode;},get distance(){return dist;},
+    get destination(){return target;},get targetDistance(){return range;},get overview(){return overviewDist;},get glass(){return mode==='globe'?1:T.MathUtils.smoothstep(dist,overviewDist*1.015,globeDist*.998);}};
 }

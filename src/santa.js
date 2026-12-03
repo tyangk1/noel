@@ -100,11 +100,11 @@ export function createSanta(parent) {
     box(z,dream,0,0,0,.017,r*1.37,.018,.006).rotation.z=-.73;
     z.rotation.z=.09+i*.11;batch(z);symbols.push(z);
   }
-  let wakingAt=null;
-  return {root,wake(t){wakingAt=t;sleep.visible=false;eyes.visible=false;awake.visible=true;},update(t){
+  let wakingAt=null,stirAt=-5;
+  return {root,stir(t){stirAt=t;},sleep(){wakingAt=null;sleep.visible=eyes.visible=true;awake.visible=false;body.position.y=0;},wake(t){wakingAt=t;sleep.visible=false;eyes.visible=false;awake.visible=true;},update(t){
     const breath=Math.sin(t*1.52);
     if(wakingAt===null){
-      body.scale.y=1+.012*breath;body.rotation.set(-.105,.02,.105);
+      body.scale.y=1+.012*breath;const wiggle=Math.max(0,1-(t-stirAt)/1.25);body.rotation.set(-.105,.02,.105+.19*wiggle*Math.sin((t-stirAt)*20));sleep.scale.setScalar(1+wiggle*.8);
       head.rotation.set(.095+.025*breath,.048,.14+.017*Math.sin(t*.8));
       symbols.forEach((z,i)=>{z.position.y=i*.17+.039*Math.sin(t*1.4-i*.7);});
     } else {

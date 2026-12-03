@@ -189,7 +189,7 @@ export function createRoom(scene){
       });snowGeo.attributes.position.needsUpdate=true;
     }
   }
-  return {chair,snow,hearth:hearth.root,update,layout(narrow){
+  return {chair,snow,flames:hearth.flames,hearth:hearth.root,update,layout(narrow){
     win.position.x=narrow?-.56:-.94;win.position.y=narrow?1.63:1.36;
     print.position.set(narrow?1.12:1.42,narrow?3.12:2.95,-1.89);
     swag.position.y=narrow?.21:-.55;
