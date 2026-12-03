@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#36222a">
+  <title>Merry Christmas</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, main { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #36222a; }
+    main { height: 100dvh; position: relative; }
+    main::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 48% 50%, transparent 43%, rgba(39,17,26,.16) 100%); }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  </style>
+</head>
+<body><main><canvas aria-label="A miniature Christmas room with a bare fir tree, a sleeping Santa and a tray of ornaments"></canvas></main><script type="module" src="./src/main.js"></script></body>
+</html>

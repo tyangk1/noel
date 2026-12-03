@@ -1,0 +1,86 @@
+import * as T from 'three';
+import { V, tau, rng, group, wood, matte, gold, mesh, cyl, lathe, ring, contact } from './craft.js';
+
+const levels = 11, tip = 3.72;
+const active = { root: null, sockets: [] };
+export function getAttachPoints() {
+  return active.sockets.map(p => active.root.localToWorld(p.clone()));
+}
+export function getStarSocket() {
+  const p=V(0,tip,0);
+  return active.root ? active.root.localToWorld(p) : p;
+}
+
+export function createTree(parent) {
+  const root=group(parent), random=rng(2512);
+  active.root=root; active.sockets=[];
+  contact(root,0,.038,0,2.45,1.7,.5);
+  const pot=wood(0x855348);
+  lathe(root,pot,[[0,.045],[.31,.045],[.35,.085],[.38,.41],[.39,.44],[.39,.48],[.33,.48],[.32,.43]]);
+  for (const [r,y] of [[.347,.11],[.382,.395],[.383,.459]]) ring(root,gold,0,y,0,r,.011).rotation.x=Math.PI/2;
+  cyl(root,wood(0x97674f),0,1.98,0,.015,.095,3.42);
+
+  const verts=[], colors=[], indices=[];
+  const deep = new T.Color(), pale = new T.Color(), along=V(0,0,0), side=V(0,0,0);
+  const greens=[0x12402d,0x204e32,0x2c5b3c,0x316347,0x467454,0x3e6744];
+  function needle(a,b,width,shade,sun=1) {
+    along.subVectors(b,a);
+    side.set(along.z,0,-along.x).normalize().multiplyScalar(width);
+    const k=verts.length/3, bend=a.clone().lerp(b,.48);
+    verts.push(a.x,a.y,a.z,bend.x+side.x,bend.y+width*.24,bend.z+side.z,
+      bend.x-side.x,bend.y+width*.24,bend.z-side.z,b.x,b.y,b.z);
+    deep.setHex(shade).multiplyScalar(.47*sun); pale.setHex(shade).multiplyScalar(1.04*sun);
+    for (const col of [deep,pale,pale,pale]) colors.push(col.r,col.g,col.b);
+    indices.push(k,k+1,k+2,k+2,k+1,k+3);
+  }
+  // Each bough carries overlapping fern-like sprays with individually tapered needles.
+  for (let i=0;i<levels;i++) {
+    const h=.95+i*.248, radius=1.03*Math.pow((tip-h)/(tip-.95),.83);
+    const count= Math.round(15-i*.72);
+    const phase=i*2.399+random()*.25;
+    for(let j=0;j<count;j++) {
+      const angle=phase+tau*(j+(random()-.5)*.26)/count;
+      const radial=V(Math.sin(angle),0,Math.cos(angle)), cross=V(radial.z,0,-radial.x);
+      const length=radius*(.85+.24*random()), drop=.14+radius*.18;
+      const stagger=(random()-.5)*.167, lift=(random()-.5)*.17;
+      const at=t=>radial.clone().multiplyScalar(length*t).setY(h+stagger-drop*Math.sin(t*Math.PI*.68)+(.075+lift)*t*t);
+      if(j%2===0 && i%2===0) active.sockets.push(at(.98));
+      const baseColor=greens[Math.floor(random()*greens.length)];
+      for(let k=0;k<10;k++) {
+        const t=.08+.09*k, base=at(t);
+        for(const sign of [-1,1]) {
+          const reach=(.09+.17*radius)*(1.12-.60*t)*(.8+.36*random());
+          const end=base.clone().addScaledVector(cross,sign*reach).addScaledVector(radial,reach*1.02);
+          end.y+=reach*(.17+random()*.54);
+          needle(base,end,.021+.026*radius,baseColor,.54+.48*t);
+          for(let m=0;m<6;m++) {
+            const f=m/6, joint=base.clone().lerp(end,f);
+            for(const s of [-1,1]) {
+              const len=(.055+.08*radius)*(1-.42*f)*(.8+.35*random());
+              const point=joint.clone().addScaledVector(radial,len*(.73+s*.49))
+                .addScaledVector(cross,sign*len*(.67-s*.51));
+              point.y+=len*(.38+random()*.48);
+              needle(joint,point,.010+.009*radius,greens[(i+j+k+m)%greens.length],.55+.5*t);
+            }
+          }
+        }
+      }
+    }
+  }
+  // Short upright shoots fill the space between the drooping mature whorls.
+  for(let i=0;i<1080;i++){
+    const f=random(),y=.88+2.65*f,a=tau*random(),r=(1-f)*(.15+.43*random())+.01;
+    const base=V(r*Math.cos(a),y,r*Math.sin(a)),s=(1-.68*f)*(.13+.17*random());
+    for(let k=0;k<8;k++){const turn=a+(k-3.5)*.28,len=s*(.77+.22*random());
+      needle(base,V(base.x+len*Math.cos(turn),y+len*(.47+random()*.55),base.z+len*Math.sin(turn)),.012+.006*(1-f),greens[k%6],.63);}
+  }
+  for(let i=0;i<78;i++) {
+    const a=i*2.399,t=i/78, y=3.39+.31*t,s=.137*(1-t)+.009;
+    needle(V(0,y,0),V(Math.sin(a)*s,y+s*.86,Math.cos(a)*s),.015,greens[i%greens.length]);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3)); g.setIndex(indices); g.computeVertexNormals();
+  mesh(root,g,matte(0xffffff,{vertexColors:true,side:T.DoubleSide,roughness:.81}));
+  return root;
+}
