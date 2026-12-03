@@ -71,7 +71,7 @@ check('drag a bauble from the tray onto the tree', dragged === sprinkled + 1, `$
 
 // Undo / redo.
 await tapAction(page, 'undo'); await page.waitForTimeout(400); const undone = await count(page);
-await tapAction(page, 'redo'); await page.waitForTimeout(400); const redone = await count(page);
+await tapAction(page, 'more'); await page.waitForTimeout(400); await tapAction(page, 'redo'); await page.waitForTimeout(400); await tapAction(page, 'close-panel').catch(() => {}); await page.mouse.click(W / 2, 140); await page.waitForTimeout(300); const redone = await count(page);
 check('undo and redo', undone === dragged - 1 && redone === dragged, `${dragged} -> ${undone} -> ${redone}`);
 
 // Light string stroke across the tree.
@@ -121,11 +121,12 @@ if (topped) {
 }
 
 // Photo: square + story via the share sheet stub.
-await page.mouse.click(W / 2, 140); await page.waitForTimeout(500);
-await tapAction(page, 'camera'); await page.waitForTimeout(600);
+// R5+: one 'Chia sẻ' sheet (after the finale the R6 card opens it via 'Gửi cho bạn bè').
+const openShare = async () => { if (await page.locator('[data-action="share-friends"]').filter({ visible: true }).count()) await tapAction(page, 'share-friends');
+  else { await tapAction(page, 'more'); await page.waitForTimeout(400); await tapAction(page, 'share'); } await page.waitForTimeout(600); };
+await openShare();
 await shot(page, '08-photo-sheet');
-await tapAction(page, 'story'); await page.waitForTimeout(300);
-await tapAction(page, 'shutter'); await page.waitForTimeout(4000);
+await tapAction(page, 'story'); await page.waitForTimeout(4000);
 const photo = (await page.evaluate(() => window.__shared)).find(s => s.files > 0);
 const overlay = await page.locator('img').filter({ visible: true }).count();
 check('photo is produced (share sheet with an image file, or long-press overlay)', !!photo || overlay > 0, JSON.stringify(photo || { overlay }));
@@ -133,7 +134,8 @@ await shot(page, '09-photo-done');
 if (await page.locator('[data-action="close-photo"]').isVisible()) await tapAction(page, 'close-photo');
 
 // Share link round trip.
-await tapAction(page, 'share'); await page.waitForTimeout(1500);
+if (!(await page.locator('[data-action="send-link"]').filter({ visible: true }).count())) await openShare();
+await tapAction(page, 'send-link'); await page.waitForTimeout(1500);
 const link = (await page.evaluate(() => window.__shared)).map(s => s.url).filter(Boolean).pop();
 check('share produces a link with the village in it', !!link && link.includes('#t='), link ? `${link.length} chars` : 'none');
 const mine = await count(page);
@@ -157,7 +159,7 @@ check('reload keeps the village', (await count(page)) === mine, `${await count(p
 
 // Day mode.
 if (await page.locator('[data-action="enter"]').isVisible()) { await tapAction(page, 'enter'); await page.waitForTimeout(7000); }
-await tapAction(page, 'day-night'); await page.waitForTimeout(2500); await shot(page, '12-day');
+await tapAction(page, 'more'); await page.waitForTimeout(400); await tapAction(page, 'day-night'); await page.waitForTimeout(2500); await shot(page, '12-day');
 
 check('no console or page errors overall', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();

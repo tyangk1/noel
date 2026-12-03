@@ -57,7 +57,8 @@ export function makeGlobe(scene){
   for(const material of [glass,sky,table.material]){
     material.fragmentShader=material.fragmentShader.trimEnd().slice(0,-1)+'\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
   }  let spin=0,fall=0,storm=0;
-  return {starMap,storm(){storm=1;},night(on){frost.visible=!on;sky.uniforms.night.value=+on;stars.visible=heavens.visible=on;},
+  return {starMap,warmth(value){moon.material.emissiveIntensity=.85+value*.8;halo.material.opacity=.6+.4*value;iceGeo.setDrawRange(0,Math.round(165+145*value));},
+    storm(){storm=1;},night(on){frost.visible=!on;sky.uniforms.night.value=+on;stars.visible=heavens.visible=on;},
     update(dt,t,glassAmount,camera){
       frost.material.uniforms.phase.value=t*2.9;uniform.strength.value=glassAmount;shell.visible=glassAmount>.004;table.visible=glassAmount>.01;
       dome.position.copy(camera.position);stars.position.copy(camera.position);

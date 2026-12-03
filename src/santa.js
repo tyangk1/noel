@@ -26,16 +26,18 @@ export function createSanta(parent) {
   const skin=new T.MeshPhysicalMaterial({color:0xf4ba93,roughness:.57,sheen:.20,sheenColor:0xffd6ba});
   const pink=matte(0xe79b83), nose=matte(0xedac8d), black=matte(0x33272b,{roughness:.41}), lashes=matte(0x562f31);
   const fixed=group(body);
+  const waveArm=group(body,.286,.47,.09);
   lathe(fixed,red,[[.03,.015],[.23,.012],[.315,.07],[.355,.18],[.354,.29],[.33,.41],[.261,.54],[.19,.60],[.08,.62]]);
   oval(fixed,white,0,.080,0,.344,.075,.338);
   for(const s of [-1,1]){
     oval(fixed,darkRed,s*.16,.039,.228,.144,.15,.195);
     const shoe=oval(fixed,black,s*.191,-.065,.347,.142,.121,.194);shoe.rotation.z=s*.14;
     oval(fixed,black,s*.191,-.14,.357,.14,.038,.185);
-    const sleeve=oval(fixed,red,s*.286,.363,.09,.125,.221,.145);sleeve.rotation.z=s*.34;
-    oval(fixed,white,s*.328,.241,.17,.115,.077,.116);
-    oval(fixed,darkRed,s*.322,.195,.232,.11,.119,.112);
-    oval(fixed,darkRed,s*.252,.21,.287,.047,.066,.055);
+    const arm=s>0?waveArm:fixed,dx=s>0?.286:0,dy=s>0?.47:0,dz=s>0?.09:0;
+    const sleeve=oval(arm,red,s*.286-dx,.363-dy,.09-dz,.125,.221,.145);sleeve.rotation.z=s*.34;
+    oval(arm,white,s*.328-dx,.241-dy,.17-dz,.115,.077,.116);
+    oval(arm,darkRed,s*.322-dx,.195-dy,.232-dz,.11,.119,.112);
+    oval(arm,darkRed,s*.252-dx,.21-dy,.287-dz,.047,.066,.055);
   }
   lathe(fixed,black,[[.351,.242],[.36,.252],[.352,.315],[.345,.328]]);
   box(fixed,gold,0,.285,.355,.135,.096,.028,.018);
@@ -47,7 +49,7 @@ export function createSanta(parent) {
     const a=i*.18, x=.349*Math.sin(a),z=.349*Math.cos(a);
     cord(fixed,stitch,[[x-.009,.147,z],[x,.158,z+.004],[x+.009,.147,z]],.004,5,5);
   }
-  batch(fixed);
+  batch(fixed);batch(waveArm);
 
   oval(head,skin,0,.015,0,.357,.324,.305);
   for(const s of [-1,1]){
@@ -118,6 +120,7 @@ export function createSanta(parent) {
   }
   return {root,dress,stir(t){stirAt=t;},sleep(){wakingAt=null;sleep.visible=eyes.visible=true;awake.visible=false;body.position.y=0;},wake(t){wakingAt=t;sleep.visible=false;eyes.visible=false;awake.visible=true;},update(t){
     const breath=Math.sin(t*1.52);
+    waveArm.rotation.z=wakingAt===null?0:2+.36*Math.sin((t-wakingAt)*8);
     if(wakingAt===null){
       body.scale.y=1+.012*breath;const wiggle=Math.max(0,1-(t-stirAt)/1.25);body.rotation.set(-.105,.02,.105+.19*wiggle*Math.sin((t-stirAt)*20));sleep.scale.setScalar(1+wiggle*.8);
       head.rotation.set(.095+.025*breath,.048,.14+.017*Math.sin(t*.8));

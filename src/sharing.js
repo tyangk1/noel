@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {lettering} from './celebration.js';
-import {shareCode} from './state.js';
+import {shareCode,cleanRecipient} from './state.js';
 
 function frame(c,w,h){
   const inset=w*.038,edge=w*.052;
@@ -50,10 +50,14 @@ export function sharing(app,button){
     fallback(file);
   }
   function controls(sheet,play){
+    const label=document.createElement('label'),name=document.createElement('input');
+    label.className='recipient';label.textContent='Gửi tới (tên)';name.maxLength=24;name.autocomplete='off';
+    name.type='text';label.append(name);sheet.append(label);
     for(const [format,label] of [['square','Lưu ảnh vuông'],['story','Lưu ảnh story']])
       button(sheet,format,()=>{story=format==='story';capture();},format,label);
     const share=button(sheet,'send-link',async()=>{
-      const url=location.origin+location.pathname+'#t='+shareCode();
+      const to=cleanRecipient(name.value);
+      const url=location.origin+location.pathname+'#t='+shareCode()+(to?'&to='+encodeURIComponent(to):'');
       try{if(navigator.share){await navigator.share({url});return;}}catch(e){if(e.name==='AbortError')return;}
       let copied=false;try{await navigator.clipboard.writeText(url);copied=true;}catch{
         const input=document.createElement('textarea');input.value=url;input.style.cssText='position:fixed;opacity:0';document.body.append(input);input.select();copied=document.execCommand('copy');input.remove();}

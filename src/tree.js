@@ -146,6 +146,7 @@ export function createTree(parent, indoor=false) {
   g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3)); g.setIndex(indices); g.computeVertexNormals();
   const foliage=mesh(root,g,matte(0xffffff,{vertexColors:true,side:T.DoubleSide,roughness:.81}));
+  root.userData.foliage=foliage;
   const attribute=g.getAttribute('color'),original=attribute.array.slice();
   const tint=new T.Color(),light=new T.Color();
   let previous=0;

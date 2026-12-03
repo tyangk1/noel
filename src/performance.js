@@ -3,6 +3,7 @@ import {pitch} from './music.js';
 import {family} from './catalog.js';
 import {getPlacedTreeItems,setNight} from './state.js';
 import {celebrationEffects,treeLights} from './celebration.js';
+import {hangFeedback} from './hang-feedback.js';
 
 import {sizes,plinthRadius} from './scale.js';
 
@@ -20,7 +21,8 @@ export function performanceFor(app){
     music.note(pitch(item,surface),item.kind,delay,volume);editor.flash(item.id);
     if(volume>.5)effects.pulse(editor.worldPoint(item.id));
   }
-  editor.events.placed=sing;
+  const feedback=hangFeedback(app);
+  editor.events.placed=feedback.placed;
   function tree(){
     if(nav.glass>.08||nav.distance>nav.overview*.66)return square;
     let nearest=null,best=Infinity;
@@ -99,8 +101,8 @@ export function performanceFor(app){
       if(f.age>=22.5)finish();
     }
     if(stormQueue.length){stormAge+=dt;while(stormAge>=.035&&stormQueue.length){stormAge-=.035;sing(stormQueue.shift(),.25);}}
-    sky?.update(t);effects.update(dt);ribbon.update(t,!!score||!!finale);
+    sky?.update(t,app.camera);effects.update(dt);ribbon.update(t,!!score||!!finale);feedback.update(dt,t);
   };
-  return {tree,eligible,play,start,skip:()=>finish(true),storm,react,itemTap,get sky(){return sky;},burst:p=>effects.burst(p,true),
+  return {tree,eligible,play,start,skip:()=>finish(true),storm,react,itemTap,feedback,get sky(){return sky;},burst:p=>effects.burst(p,true),
     get active(){return !!finale;},get age(){return finale?.age;},get completed(){return completed;},get playing(){return !!score;}};
 }

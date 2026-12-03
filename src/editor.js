@@ -118,11 +118,15 @@ export function decoration(scene,village,camera,canvas,finish,music){
     const r=s.radiusAt(p.y,a);
     return p.set(Math.sin(a)*r,p.y,Math.cos(a)*r);
   }
+  const attachedTips=new WeakMap();
   function branchTip(s,o){
     const p=onBranch(s,v(o.position)),scale=s.anchor.getWorldScale(new T.Vector3());
+    const cached=attachedTips.get(o),ratio=scale.y/scale.x;
+    if(cached&&cached.host===s&&cached.pos===o.position&&cached.size===o.size&&cached.kind===o.kind&&cached.ratio===ratio)return cached.tip.clone();
     const d=diameter(s)*sizeSteps[o.size]*taper((p.y-s.base)/(s.tip-s.base));
     const drop=clips.has(o.kind)?0:Math.max(0,-template(o.kind,o.colour).userData.center.y)*ornamentScale(o.kind,d);
-    return s.needleTip(p,d/scale.x,scale.y/scale.x,drop/scale.y);
+    const tip=s.needleTip(p,d/scale.x,ratio,drop/scale.y);
+    attachedTips.set(o,{host:s,pos:o.position,size:o.size,kind:o.kind,ratio,tip:tip.clone()});return tip;
   }
   function branchWorld(s,item){return s.anchor.localToWorld(branchTip(s,item));}
   function separation(data,items,ignore){
@@ -225,7 +229,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
       root.userData.styleNeedles(bits&3);root.updateWorldMatrix(true,true);
     }
     village.santa.dress(state.looks.santa||0,finish);village.cat.dress(state.looks.cat||0,finish);
-    pieces.clear();ringing.clear();hanging.clear();
+    pieces.clear();hanging.clear();
     for(const [id,o] of anchors){surfaces.delete(id);o.removeFromParent();}anchors.clear();
     for(const o of visibleInstances){o.dispose();o.removeFromParent();}visibleInstances=[];
     const sets=new Map(),pending=state.items.slice();
@@ -234,7 +238,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
       const before=pending.length;
       for(let j=0;j<pending.length;){const item=pending[j],s=surfaces.get(item.parent);if(!s){j++;continue;}
         if(family(item.kind)==='ornaments'&&!clips.has(item.kind))hanging.add(item.id);
-        const m=matrix(item);registerProp(item,m);let mount=drawn;for(let parent=s.anchor;parent;parent=parent.parent){if([village.cottage.front,village.cottage.roof,village.cottage.interior].includes(parent)){mount=parent;break;}}const key=[item.kind,item.colour,look(item.id),mount.uuid].join('/');
+        const m=matrix(item);registerProp(item,m);let mount=drawn;for(let parent=s.anchor;parent;parent=parent.parent){if([village.big,village.cottage.front,village.cottage.roof,village.cottage.interior].includes(parent)){mount=parent;break;}}const key=[item.kind,item.colour,look(item.id),mount.uuid].join('/');
         if(!sets.has(key))sets.set(key,{entries:[],mount});
         sets.get(key).entries.push([item,m]);pending.splice(j,1);}
       if(pending.length===before)break;
@@ -319,7 +323,18 @@ export function decoration(scene,village,camera,canvas,finish,music){
         if(h.surface.type==='tree')data.note=music.stamp();
         s.items.push({...data,id:nextId(s)});
       }
-    });if(!old)events.placed?.(state.items.at(-1));return true;
+    });if(!old){const item=state.items.at(-1);if(family(kind)==='ornaments')drops.set(item.id,clock);events.placed?.(item);}return true;
+  }
+  function tapHang(kind,colour,h,x,y){
+    if(h?.surface.type!=='tree')return false;
+    if(place(kind,colour,h))return true;
+    // Nearby taps can share a projected needle. Try progressively wider rings on the same host.
+    for(const radius of [12,22,34,48])for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      const near=hit(x+radius*Math.cos(a),y+radius*Math.sin(a));
+      if(near?.surface===h.surface&&place(kind,colour,near))return true;
+    }
+    return false;
   }
   function sprinkle(kind,colour,id){
     const s=surfaces.get(id);
@@ -423,7 +438,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
       s.paint[h.surface.id]=previous===undefined?colour:(previous+1)%palette.length;
     });
   }
-  const transform=new T.Matrix4(),shift=new T.Matrix4(),tint=new T.Color();
+  const transform=new T.Matrix4(),shift=new T.Matrix4(),tint=new T.Color(),drops=new Map();
   function flash(id){if(pieces.has(id))ringing.set(id,clock);}
   function toggleLamp(id){
     if(lampsOff.has(id))lampsOff.delete(id);else lampsOff.add(id);
@@ -435,6 +450,10 @@ export function decoration(scene,village,camera,canvas,finish,music){
     function pose(id,angle,age,amp){
       for(const p of pieces.get(id)||[]){
         transform.makeRotationZ(angle);
+        if(drops.has(id)){
+          const elapsed=t-drops.get(id);
+          transform.elements[13]=.24*Math.exp(-elapsed*4.8)*Math.cos(elapsed*18);
+        }
         if(p.hat)transform.multiply(shift.makeTranslation(0,.45*Math.sin(Math.PI*Math.min(age/.9,1)),0));
         p.mesh.setMatrixAt(p.i,shift.copy(p.base).multiply(transform).multiply(p.local));
         p.mesh.instanceMatrix.needsUpdate=true;
@@ -453,6 +472,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
       pose(id,rest+Math.sin(age*17)*amp*.15,age,amp);
       if(!amp)ringing.delete(id);
     }
+    for(const [id,start] of drops)if(t-start>=1.2)drops.delete(id);
   }
   function worldPoint(id){const o=state.items.find(it=>it.id===id);if(!o)return null;
     const center=template(o.kind,o.colour,look(id)).userData.center;
@@ -463,5 +483,5 @@ export function decoration(scene,village,camera,canvas,finish,music){
     return new T.Box3().setFromObject(template(item.kind,item.colour,look(item.id))).applyMatrix4(matrix(item));
   }
   onChange(refresh);refresh();
-  return {flash,toggleLamp,events,sprinkle,chase(on){chasing=on;},hit,pick,template,valid,place,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,itemBounds,refresh};
+  return {flash,toggleLamp,events,sprinkle,chase(on){chasing=on;},hit,pick,template,valid,place,tapHang,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,itemBounds,refresh};
 }

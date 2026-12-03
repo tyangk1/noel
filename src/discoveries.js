@@ -45,6 +45,12 @@ export function treasures(app,onFound){
     return {g,shine,surface,size,age:found.has(i)?2:-1};
   });
   function update(dt,t){
+    if(highlightAge>=0){
+      highlightAge+=dt;
+      beacon.visible=highlightAge>1&&highlightAge<3.7;
+      if(beacon.visible){beacon.material.opacity=Math.sin((highlightAge-1)*Math.PI/2.7)**2;beacon.scale.setScalar(1.5+.45*Math.sin(t*7));}
+      if(highlightAge>=3.7)highlightAge=-1;
+    }
     for(const [i,gift] of gifts.entries()){
       const {g,shine,size}=gift;
       g.visible=!viewing&&app.nav.mode==='world'&&camera.position.distanceTo(g.getWorldPosition(point))<discoveryDistance;
@@ -62,5 +68,10 @@ export function treasures(app,onFound){
     [76,83,88].forEach((n,j)=>app.music.note(n,'bell',j*.105,.67));
     onFound(secrets[i]);
   }
-  return {update,open};
+  const beacon=new T.Sprite(new T.SpriteMaterial({map:globe.starMap,color:0xffdb8a,transparent:true,depthTest:false,depthWrite:false}));
+  v.world.add(beacon);beacon.visible=false;let highlightAge=-1;
+  return {update,open,highlight(){
+    const index=secrets.findIndex((_,i)=>!found.has(i));
+    gifts[Math.max(0,index)].g.getWorldPosition(beacon.position);beacon.position.y+=.55;highlightAge=0;
+  }};
 }

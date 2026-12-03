@@ -3,8 +3,11 @@ import {texture,group,cord,box,batch,rng,matte} from './craft.js';
 import {toy,brass,berry,cream,bead} from './toys.js';
 
 import {lettering} from './celebration.js';
+import {recipient} from './state.js';
 export function celebrationSky(scene,starMap){
   const titleMap=texture(1536,320,(c,w,h)=>lettering(c,w/2,h*.45,w*.94));
+  const dedication=recipient?document.createElement('span'):null,screen=new T.Vector3();
+  if(dedication){dedication.className='dedication';dedication.hidden=true;dedication.textContent='Gửi '+recipient+' 🎄';document.querySelector('main').append(dedication);}
   const material=new T.MeshBasicMaterial({map:titleMap,transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide});
   const banner=new T.Mesh(new T.PlaneGeometry(22,22*320/1536),material);banner.position.set(.1,11.3,-.7);scene.add(banner);
   const sleigh=group(scene);sleigh.rotation.y=Math.PI*.5;
@@ -24,7 +27,15 @@ export function celebrationSky(scene,starMap){
     sleigh.rotation.z=.12*Math.cos(k*Math.PI*2);
   }
   reveal(-1);
-  function update(t){if(progress<0)return;
+  function update(t,camera){
+    if(dedication){
+      dedication.hidden=progress<.92;
+      if(!dedication.hidden){
+        screen.set(.1,9.24,-.7).project(camera);
+        dedication.style.left=(50+screen.x*50)+'%';dedication.style.top=(50-screen.y*50)+'%';
+      }
+    }
+    if(progress<0)return;
     for(let i=0;i<seeds.length;i++){const [u,v,w]=seeds[i],k=progress>=1?u:Math.max(0,progress-u*.26);
       sparks[i*3]=-11.4+k*22.8;sparks[i*3+1]=(progress>=1?10.6:11.7+2.84*Math.exp(-((k-.23)**2)/.034))+Math.sin(k*6.28)*(progress>=1?.35:1.1)+(v-.5)*(progress>=1?3:1.1)+.12*Math.sin(t*1.3+i);sparks[i*3+2]=-1+w*.7;}
     geo.attributes.position.needsUpdate=true;dust.material.opacity=.71+.21*Math.sin(t*2.8);

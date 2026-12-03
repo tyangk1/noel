@@ -7,6 +7,12 @@ const empty=()=>({v:version,items:[],strokes:[],paint:{},looks:{},night:true});
 export const state=empty();
 const listeners=new Set(), past=[], future=[];
 export let viewing=false;
+export let recipient='';
+export function cleanRecipient(value){
+  return Array.from(String(value||'').normalize('NFC')
+    .replace(/<[^>]*>/gu,' ').replace(/\S*(?:[:/@.]|www\.)\S*/giu,' ')
+    .replace(/[^\p{L}\p{M}\p{N} '’-]/gu,' ').replace(/\s+/gu,' ').trim()).slice(0,24).join('').trim();
+}
 const storage='noel-village-2';
 export const onChange=fn=>(listeners.add(fn),()=>listeners.delete(fn));
 export const canUndo=()=>past.length>0;
@@ -114,6 +120,7 @@ export function shareCode(){
   return code;
 }
 try{if(location.hash.startsWith('#t=')){
-  Object.assign(state,deserialize(location.hash.slice(3)));viewing=true;
+  const hash=new URLSearchParams(location.hash.slice(1));
+  Object.assign(state,deserialize(hash.get('t')));recipient=cleanRecipient(hash.get('to'));viewing=true;
 }}catch{}
 try{const saved=!viewing&&localStorage.getItem(storage);if(saved)Object.assign(state,deserialize(saved));}catch{}

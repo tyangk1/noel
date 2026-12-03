@@ -2,10 +2,15 @@
 const pentatonic=[0,2,4,7,9];
 const jingle=[64,64,64,64,64,64,64,67,60,62,64,65,65,65,65,65,64,64,64,64,62,62,64,62,67,
   64,64,64,64,64,64,64,67,60,62,64,65,65,65,65,65,64,64,64,67,67,65,62,60];
-export function pitch(item,surface){
-  if(item.note!=null)return item.note;
+export function pitch(item,surface,lift=0){
+  if(item.note!=null){
+    if(!lift)return item.note;
+    let note=item.note;
+    while(lift>0){note++;if(pentatonic.includes(note%12))lift--;}
+    return note;
+  }
   const tip=surface?.tip||3.72,base=tip*.16;
-  const step=Math.round(Math.max(0,Math.min(1,(item.position[1]-base)/(tip-base)))*13);
+  const step=Math.round(Math.max(0,Math.min(1,(item.position[1]-base)/(tip-base)))*13)+lift;
   return 48+pentatonic[step%5]+12*Math.floor(step/5);
 }
 const voices={
@@ -61,7 +66,10 @@ export function instrument(){
     for(const n of [root-12,root+4,root+7])partial(freq(n),.018,0,.22,duration);
   }
   function reaction(id){
-    if(id==='santa'){for(let i=0;i<3;i++){partial(142-i*9,.09,i*.22,.035,.16,'triangle',103);partial(430-i*20,.024,i*.22,.04,.13,'sine',292);}}
+    if(id==='tink')partial(2060,.032,.025,.002,.16,'sine',1920);
+    else if(id==='creak'){partial(134,.024,0,.045,.24,'triangle',82);partial(218,.012,.07,.035,.14,'triangle',143);}
+    else if(id==='undo'||id==='whoosh')partial(id==='undo'?690:220,.045,0,.10,.32,'triangle',id==='undo'?145:970);
+    else if(id==='santa'){for(let i=0;i<3;i++){partial(142-i*9,.09,i*.22,.035,.16,'triangle',103);partial(430-i*20,.024,i*.22,.04,.13,'sine',292);}}
     else if(id==='cat'){partial(235,.07,0,.084,.21,'triangle',475);partial(475,.045,.26,.01,.14,'sine',290);}
     else if(id==='shutter'){partial(1250,.05,0,.004,.035,'triangle',180);partial(700,.025,.065,.003,.03);}
     else if(id==='hearth')partial(113,.05,0,.012,.17,'sawtooth',42);

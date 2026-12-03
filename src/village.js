@@ -277,11 +277,14 @@ export function village(scene){
   const festive={on:false,walk:0},walkFrom=new T.Vector3(),walkTo=new T.Vector3(-1.38,.50,3.73);
   const chairSanta=santa.root.position.clone(),chairCat=cat.root.position.clone();
   let open=false,lift=0,giftAge=-1;
+  let peekAge=-1,catVisit=null,clock=0;
+  const catStart=new T.Vector3(-2.9,.3,2.8);
   function windows(h,amount){h.root.traverse(o=>{if(o.material?.name==='window-'+h.id){o.material.emissiveIntensity=amount;o.material.color.setHex(amount<.3?0x92644a:0xffdc9b);}});}
   function post(id,on){const p=posts.get(id);if(!p)return;p.lit=on;
     p.lights.forEach(o=>o.visible=on);p.l.traverse(o=>{if(o.material?.name==='lantern-glass'){o.material.emissiveIntensity=on?1.8:0;o.material.color.setHex(on?0xffdf9d:0x3c474c);}});}
   function houseLight(h){windows(h,3.3);h.age=0;}
   function restoreActors(){
+    peekAge=-1;catVisit=null;
     festive.on=false;cottage.hinge.rotation.y=0;room.chair.add(santa.root,cat.root);santa.root.position.copy(chairSanta);cat.root.position.copy(chairCat);
     santa.root.rotation.set(0,.12,0);cat.root.rotation.set(0,.27,0);santa.root.scale.setScalar(1);cat.root.scale.setScalar(1.14);santa.sleep();
   }
@@ -299,6 +302,13 @@ export function village(scene){
     return true;
   }
   return {world,surfaces,surface,treeSurface,cottage,big,small,santa,cat,chair:room.chair,bridge,downhill,base,roomRoot,giftObject:gift,react,
+    peek(){
+      if(festive.on)return;peekAge=0;world.add(santa.root);santa.root.scale.setScalar(santaScale);
+      santa.root.position.set(-.68,.37,2.85);santa.root.rotation.y=.47;santa.wake(clock);
+    },
+    visitCat(target,bat){
+      if(festive.on)return;catVisit={age:0,target,bat,struck:false};world.add(cat.root);cat.root.scale.setScalar(catScale);
+    },
     begin(){restoreActors();gift.visible=wish.visible=treasure.visible=false;giftAge=-1;gift.userData.lid.rotation.x=0;houses.forEach(h=>windows(h,.18));for(const id of posts.keys())post(id,false);},
     cascade(i){if(houses[i])houseLight(houses[i]);[...posts.keys()].filter((_,n)=>n%houses.length===i).forEach(k=>post(k,true));},
     settle(){festive.walk=5;},get giftOpen(){return giftAge>=0;},
@@ -306,6 +316,29 @@ export function village(scene){
     cottagePoint:roomRoot.localToWorld(new T.Vector3(.0,1.66,0)),cottageAngle:cottage.root.rotation.y,
     night(on){halos.visible=on;},open(value){open=value;},wake(t){parade(t);},gift(){gift.visible=true;},snow(on){room.snow.visible=on;},
     update(t,dt){
+      clock=t;
+      if(peekAge>=0||catVisit){
+        if(open)restoreActors();
+        else{
+          if(peekAge>=0){
+            peekAge+=dt;santa.root.position.y=.37-.65*Math.max(0,1-peekAge*2);santa.update(t);
+          }
+          if(catVisit){
+            const v=catVisit,p=v.target();v.age+=dt;
+            if(p&&v.age<3.2){
+              const k=Math.min(1,v.age/.85,Math.max(0,(3.2-v.age)/1.2));
+              cat.root.position.lerpVectors(catStart,p,k);
+              const leap=Math.sin(Math.PI*Math.min(1,Math.max(0,(v.age-.65)/.74)));
+              cat.root.position.y=.30+.12*Math.abs(Math.sin(v.age*12))+leap*Math.max(.3,p.y-.52);
+              cat.root.rotation.set(-leap*.5,Math.atan2(p.x-catStart.x,p.z-catStart.z),.09*Math.sin(v.age*11));
+              cat.update(t);
+              if(v.age>=1&&!v.struck){v.struck=true;v.bat();}
+            }else{
+              room.chair.add(cat.root);cat.root.position.copy(chairCat);cat.root.rotation.set(0,.27,0);cat.root.scale.setScalar(1.14);catVisit=null;
+            }
+          }
+        }
+      }
       lift=T.MathUtils.damp(lift,+open,3.7,dt);
       cottage.roof.position.set(0,3.8*lift,-4.8*lift);cottage.roof.rotation.x=-.34*lift;cottage.roof.scale.setScalar(1-lift*.98);
       cottage.front.position.set(0,-lift*3.8,lift*.45);cottage.front.scale.y=1-lift*.50;

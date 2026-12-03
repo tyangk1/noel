@@ -61,7 +61,14 @@ export function navigation(camera,surfaces){
     target.copy(point);range=d;yaw=flight.a1;pitch=p;
   }
   function home(instant=false){mode='world';fly(overview,overviewDist,.055,.425,instant?.001:1.05);}
-  function enter(skip=false){
+  function enter(skip=false,close=false){
+    if(close){
+      const s=surfaces.get('square-fir'),point=s.anchor.getWorldPosition(V()),scale=s.anchor.getWorldScale(V());
+      const height=s.tip*scale.y;
+      point.y+=height*.55;
+      const d=Math.max(height*.71,s.radius*scale.x*1.025/camera.aspect)/Math.tan(camera.fov*Math.PI/360);
+      mode='entering';fly(point,d,.40,.11,skip?.001:1.7,()=>{mode='world';});return;
+    }
     if(mode==='entering'||skip){home(true);return;}
     mode='entering';fly(V(0,4.1,1.3),8,.12,.24,1.24,()=>{mode='entering';fly(overview,overviewDist,.055,.425,1.24,()=>{mode='world';});});
   }
