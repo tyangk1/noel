@@ -31,7 +31,17 @@ for (const [i, pt] of pts.entries()) { const n0 = await items(); await tap(...pt
 check('taps on the tree hang ornaments', hung >= 8, `${hung}/${pts.length} taps hung`);
 const kinds = await p.evaluate(() => new Set(window.review.state.items.map(o => o.kind)).size);
 check('auto-variety gives several kinds', kinds >= 4, `${kinds} kinds`);
-await p.waitForTimeout(1500);
+await p.waitForTimeout(1200);
+// R7: lights step — one swipe across the tree wraps and switches on the fairy lights.
+const lightsStep = await p.locator('[data-action="skip-lights"]').isVisible().catch(() => false);
+check('R7 lights step appears after the taps', lightsStep);
+await p.screenshot({ path: `${out}/1b-lights-hint.png` });
+const lane = await p.evaluate(() => { const { app, ui } = window.review; const s = app.village.surfaces.get('square-fir');
+  const y = s.base + (s.tip - s.base) * .35, r = s.radiusAt(y, 0) * .7; const a = ui.pointOnScreen(s.anchor.localToWorld(s.anchor.position.clone().set(-r, y, r * .3))), c = ui.pointOnScreen(s.anchor.localToWorld(s.anchor.position.clone().set(r, y, r * .3))); return [a.x, a.y, c.x, c.y]; });
+const strokes0 = await p.evaluate(() => window.review.state.strokes.length);
+await gesture([[lane[0], lane[1]]], [[lane[2], lane[3] - 40]], 14); await p.waitForTimeout(2600);
+check('swipe across the tree wraps the lights', await p.evaluate(() => window.review.state.strokes.length) > strokes0, `lane ${lane.map(Math.round)}`);
+await p.screenshot({ path: `${out}/1c-lights-on.png` });
 const starVisible = await p.locator('[data-action="floating-star"]').isVisible().catch(() => false);
 check('star floats in after 8 items', starVisible);
 await p.screenshot({ path: `${out}/2-star.png` });

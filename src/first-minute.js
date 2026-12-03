@@ -1,6 +1,7 @@
 import * as T from 'three';
+import {hand} from './guide.js';
 import {family} from './catalog.js';
-import {getPlacedTreeItems,onChange,viewing} from './state.js';
+import {getPlacedTreeItems,onChange,viewing,state} from './state.js';
 import {topperHeight} from './scale.js';
 
 export function firstMinute(app,{guided,project,button}){
@@ -9,8 +10,12 @@ export function firstMinute(app,{guided,project,button}){
   const chip=button(main,'step',hint,null),ring=document.createElement('i'),label=document.createElement('span');
   chip.append(ring,label);chip.hidden=true;
   const help=document.createElement('div');help.id='step-hint';help.hidden=true;main.append(help);
-  const hints=['Chạm một nhánh để treo món đầu tiên.','Vuốt ngang bên cạnh cây để xoay.','Chạm ngôi sao hoặc ngọn cây.','Chạm hộp quà để nghe cây hát.'];
+  const hints=['Chạm một nhánh để treo món đầu tiên.','Vuốt ngang bên cạnh cây để xoay.','Vuốt một đường dài qua tán cây.','Chạm ngôi sao hoặc ngọn cây.','Chạm hộp quà để nghe cây hát.'];
   let stage=0,count=0,crowned=false,inside=false,helpTimer,deadline=Infinity;
+  const skip=button(main,'skip-lights',()=>editor.wrap(host,1),null,'Bỏ qua');skip.hidden=true;
+  const finger=document.createElement('div');finger.className='spiral-hint';finger.hidden=true;
+  finger.setAttribute('aria-hidden','true');finger.innerHTML='<i>'+hand+'</i>';main.append(finger);
+  const lighting=()=>guided&&inside&&stage===2&&!show.active&&!show.completed&&near();
   function hint(){
     help.textContent=hints[stage];help.hidden=false;clearTimeout(helpTimer);
     helpTimer=setTimeout(()=>help.hidden=true,3100);
@@ -21,11 +26,12 @@ export function firstMinute(app,{guided,project,button}){
   document.addEventListener('keydown',resetIdle,true);
   function progress(){
     const items=getPlacedTreeItems(host.id);
-    count=items.filter(o=>family(o.kind)!=='toppers').length;
+    count=items.filter(o=>family(o.kind)==='ornaments'&&!o.companion).length;
     crowned=items.some(o=>family(o.kind)==='toppers');
-    stage=count>=8?(crowned?3:2):count?1:0;
-    label.textContent=['1. Chạm vào cây để treo đồ','2. Treo thêm… '+count+'/8','3. Đặt ngôi sao trên đỉnh ⭐','4. Mở quà 🎁'][stage];
-    chip.style.setProperty('--progress',(stage===3?100:Math.max(5,Math.min(count,8)*10))+'%');
+    const wrapped=state.strokes.some(s=>s.parent===host.id&&family(s.kind)==='lights');
+    stage=count>=8?(guided&&!wrapped?2:crowned?4:3):count?1:0;
+    label.textContent=['1. Chạm vào cây để treo đồ','2. Treo thêm… '+count+'/8','3. Quấn đèn: vuốt vòng quanh cây ✨','4. Đặt ngôi sao trên đỉnh ⭐','5. Mở quà 🎁'][stage];
+    chip.style.setProperty('--progress',(stage===4?100:Math.max(5,Math.min(count,8)*10))+'%');
     help.hidden=true;
   }
   onChange(progress);progress();
@@ -38,11 +44,11 @@ export function firstMinute(app,{guided,project,button}){
   let flight=-1,arrival=0,velocity=0,dragging=false;
   const near=()=>nav.mode==='world'&&show.tree()===host.id&&nav.distance<nav.overview*.65;
   function launch(){
-    if(!star.visible||flight>=0||stage!==2)return;
+    if(!star.visible||flight>=0||stage!==3)return;
     flight=0;from.copy(star.position);target.hidden=true;music.reaction('whoosh');
   }
   function tapTop(x,y){
-    if(!star.visible||stage!==2)return false;
+    if(!star.visible||stage!==3)return false;
     const p=project(socket);
     if(Math.hypot(p.x-x,p.y-y)>40)return false;launch();return true;
   }
@@ -68,7 +74,9 @@ export function firstMinute(app,{guided,project,button}){
     if(!dragging&&Math.abs(velocity)>.01){
       tree.rotation.y+=velocity*dt;velocity*=Math.exp(-dt*5.5);
     }
-    const offer=inside&&!viewing&&!show.active&&stage===2&&(near()||flight>=0);
+    const lightsHint=lighting();
+    skip.hidden=finger.hidden=!lightsHint;
+    const offer=inside&&!viewing&&!show.active&&stage===3&&(!guided||show.feedback.lightsReady)&&(near()||flight>=0);
     star.visible=offer;
     if(!offer){target.hidden=true;flight=-1;arrival=0;return;}
     socket.set(0,host.tip,0);tree.localToWorld(socket);
@@ -91,7 +99,7 @@ export function firstMinute(app,{guided,project,button}){
       const p=project(star.position);target.hidden=false;target.style.left=p.x+'px';target.style.top=p.y+'px';
     }
   }
-  return {enter(){inside=true;resetIdle();},near,tapTop,glint,update,
+  return {enter(){inside=true;resetIdle();},near,tapTop,glint,update,lighting,get readyForGift(){return !guided||stage===4||show.completed;},get count(){return count;},get clustering(){return guided&&stage<2&&!show.completed;},
     startTurn(){dragging=true;velocity=0;music.reaction('creak');},
     turn(dx,elapsed){const angle=dx*.009;tree.rotation.y+=angle;velocity=T.MathUtils.clamp(angle/Math.max(.016,elapsed),-4,4);},
     stopTurn(){dragging=false;},stopMotion(){velocity=0;dragging=false;}};

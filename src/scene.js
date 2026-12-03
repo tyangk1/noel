@@ -61,7 +61,19 @@ export function createScene(canvas){
   key.shadow.mapSize.setScalar(software?512:1024);Object.assign(key.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:80});
   key.shadow.bias=-.0003;key.shadow.normalBias=.023;
   const rim=new T.DirectionalLight(0xa5d7ff,1.52);rim.position.set(-9,9,-8);
-  scene.add(sky,key,key.target,rim);
+  const uplight=new T.PointLight(0xffcc89,0,12,1.4);uplight.position.set(1.8,1.0,3.1);
+  scene.add(sky,key,key.target,rim,uplight);
+  let warmth=0,treeGlow=0;
+  function treeLighting(){
+    const night=state.night;
+    uplight.intensity=night?5+warmth*4+treeGlow*8:0;
+    rim.intensity=night?1.16:.65;
+    sky.intensity=night?.78-treeGlow*.10:1.12;
+    const needles=world.big.userData.foliage.material;
+    needles.emissive.setHex(night?0x123d2a:0x000000);
+    needles.emissiveIntensity=.42+.18*warmth;
+    composer.passes[1].strength=.16+(night?treeGlow*.20:0);
+  }
   const world=village(scene),globe=makeGlobe(scene),nav=navigation(camera,world.surfaces);
   const finish=software?softwareFinish(reflection.texture):null;
   finish?.(scene);
@@ -76,7 +88,7 @@ export function createScene(canvas){
     const n=state.night;lightOffset.set(n?-10:-17,n?21:10,n?14:8);globe.night(n);world.night(n);theme=n;
     sky.color.setHex(n?0xaccef3:0xb4dcff);sky.groundColor.setHex(n?0x776e86:0x91aaca);sky.intensity=n?.64:1.12;
     key.color.setHex(n?0xbbcdf2:0xffdf9b);key.intensity=(n?1.02:2.65)+festive*.48;
-    scene.environmentIntensity=n?.24:.62;rim.intensity=n?.78:.65;document.body.classList.toggle('day',!n);
+    scene.environmentIntensity=n?.24:.62;rim.intensity=n?.78:.65;treeLighting();document.body.classList.toggle('day',!n);
   }
   onChange(()=>{renderer.shadowMap.needsUpdate=true;if(theme!==state.night)lighting();});lighting();
   function cottage(){
@@ -105,7 +117,7 @@ export function createScene(canvas){
       else nav.focusOn(p,sizes.cottage);
     }
   }
-  const view={finish,music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
+  const view={treeLight(value,glow){warmth=value;treeGlow=glow;treeLighting();},finish,music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
     wake(){world.wake(time);},lights(on){festive=+!!on;lighting();},frame:null};
   live=view;
   // A software GL driver can queue several expensive interior frames before

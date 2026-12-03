@@ -91,11 +91,11 @@ export function createStar(){
     s[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r);}
   s.closePath();
   const metal=new T.MeshPhysicalMaterial({color:0xf6c559,metalness:.83,roughness:.23,clearcoat:.5,emissive:0xc77b20,emissiveIntensity:.19});
-  const star=outline(g,s,metal,.045,.015);star.position.z=-.023;
+  const star=outline(g,s,metal,.078,.015);star.position.z=-.039;
   // A folded gold face catches a different softbox reflection on each point.
   const pos=[];
-  for(let i=0;i<10;i++){pos.push(0,0,.095);for(const j of [i,i+1]){
-    const a=Math.PI/2+j*Math.PI/5,r=j%2?.094:.203;pos.push(Math.cos(a)*r,Math.sin(a)*r,.039);}}
+  for(const face of [-1,1])for(let i=0;i<10;i++){pos.push(0,0,face*.135);for(const j of face>0?[i,i+1]:[i+1,i]){
+    const a=Math.PI/2+j*Math.PI/5,r=j%2?.094:.203;pos.push(Math.cos(a)*r,Math.sin(a)*r,face*.054);}}
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.computeVertexNormals();
   mesh(g,geo,metal);cyl(g,gold,0,-.19,0,.034,.044,.087,24);batch(g);return g;
 }

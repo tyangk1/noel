@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {pitch} from './music.js';
 import {family} from './catalog.js';
-import {getPlacedTreeItems,setNight} from './state.js';
+import {getPlacedTreeItems,setNight,state,viewing} from './state.js';
 import {celebrationEffects,treeLights} from './celebration.js';
 import {hangFeedback} from './hang-feedback.js';
 
@@ -13,7 +13,7 @@ export function performanceFor(app){
   const effects=celebrationEffects(scene,globe.starMap);
   const ribbon=treeLights(scene,globe.starMap);
   const speed=new URLSearchParams(location.search).has('debug')?2.8:1;
-  let score=null,finale=null,time=0,completed=false,stormQueue=[],stormAge=0;
+  let finale=null,time=0,completed=false,stormQueue=[],stormAge=0;
   const square='square-fir';
   function sing(item,volume=1,delay=0){
     const surface=village.surfaces.get(item.parent);
@@ -23,6 +23,45 @@ export function performanceFor(app){
   }
   const feedback=hangFeedback(app);
   editor.events.placed=feedback.placed;
+  editor.events.garland=feedback.garland;editor.events.lights=feedback.lightUp;
+  const sharedItems=viewing?state.items.slice():[],sharedStrokes=viewing?state.strokes.slice():[];
+  if(viewing)editor.hideReplay(sharedItems,sharedStrokes);
+  let replay=null,replayStarted=false;
+  function rebuild(){
+    if(replayStarted)return;replayStarted=true;
+    const step=music.beatSeconds;
+    const lastItem=Math.max(0,...sharedItems.filter(o=>family(o.kind)!=='toppers').map(o=>o.id));
+    // Older links have no stroke ids. Place their strokes between the last bauble and the star.
+    const ordered=[...sharedItems,...sharedStrokes].sort((a,b)=>(a.id||lastItem+.5)-(b.id||lastItem+.5));
+    const beats=Math.round(9/step),count=Math.max(1,ordered.length);
+    let extra=0;
+    const reserve=Math.min(beats*.42,ordered.filter(o=>o.points).length*1.5);
+    const events=ordered.map((o,i)=>{
+      const beat=Math.round((i*(beats-reserve)/count+extra)*4)/4;
+      if(o.points)extra+=reserve/sharedStrokes.length;
+      return {o,beat};
+    });
+    replay={events,start:music.nextBeat(),step,next:0,count:0,end:ordered.length?beats*step+1:1};
+  }
+  function endRebuild(){
+    if(!replay)return;replay=null;editor.finishReplay(sharedStrokes);feedback.replay(null);start();
+  }
+  function rebuildFrame(){
+    if(!replay)return;
+    const r=replay,age=music.clock-r.start;
+    while(r.next<r.events.length&&age>=r.events[r.next].beat*r.step){
+      const {o}=r.events[r.next++];
+      if(o.points){
+        editor.revealStroke(o);
+        if(family(o.kind)==='lights'&&o.parent===square)feedback.lightUp();
+        if(family(o.kind)==='garlands')feedback.garland();
+      }else{
+        editor.drop(o);
+        if(o.parent===square&&family(o.kind)==='ornaments')feedback.replay(++r.count);
+      }
+    }
+    if(age>=r.end)endRebuild();
+  }
   function tree(){
     if(nav.glass>.08||nav.distance>nav.overview*.66)return square;
     let nearest=null,best=Infinity;
@@ -36,9 +75,17 @@ export function performanceFor(app){
     const items=getPlacedTreeItems(square);
     return items.some(o=>family(o.kind)==='toppers')&&items.filter(o=>family(o.kind)!=='toppers').length>=8;
   }
-  function play(id,limit=Infinity){
-    const items=getPlacedTreeItems(id).slice();if(!items.length){score=null;return;}
-    ribbon.start(village.surfaces.get(id));score={items,age:0,step:Math.min(.25,limit/Math.max(1,items.length-1)),next:0};
+  function play(id){
+    const surface=village.surfaces.get(id);if(!surface)return 0;
+    const items=getPlacedTreeItems(id).sort((a,b)=>pitch(a,surface)-pitch(b,surface));
+    ribbon.start(surface);
+    return music.chorus(midi=>{
+      if(!items.length)return;
+      const index=Math.round(T.MathUtils.clamp((midi-55)/25,0,1)*(items.length-1));
+      const item=items[index],point=editor.worldPoint(item.id);
+      if(!point)return;
+      editor.flash(item.id);effects.pulse(point);music.ring(midi,item.kind);
+    });
   }
   function cascade(){for(let i=0;i<3;i++)village.cascade(i);}
   async function start(){
@@ -47,16 +94,16 @@ export function performanceFor(app){
     try{sky??=(await import('./finale-sky.js')).celebrationSky(scene,globe.starMap);}
     finally{loading=false;}
 
-    score=null;stormQueue=[];completed=false;sky.reveal(-1);village.begin();village.open(false);setNight(true);app.lights(true);
+    stormQueue=[];completed=false;sky.reveal(-1);village.begin();village.open(false);setNight(true);app.lights(true);
     app.focusOn(square);editor.chase(true);
-    const length=Math.max(0,getPlacedTreeItems(square).length-1);
-    finale={age:0,played:false,parade:false,lights:0,wide:false,endSong:1.25+Math.min(6,length*.25)};
+    const length=play(square);
+    finale={age:0,started:music.clock,length,parade:false,lights:0,wide:false,written:false};
     document.body.classList.add('performing');
   }
   function finish(skip=false){
     if(!finale)return;
     if(skip){village.wake(time);cascade();village.settle();nav.pullBack(.001);}
-    sky.reveal(1);village.gift();editor.chase(false);score=null;finale=null;completed=true;
+    music.endChorus();sky.reveal(1);village.gift();editor.chase(false);finale=null;completed=true;
     document.body.classList.remove('performing');app.onFinaleEnd?.();
   }
   function storm(){
@@ -80,29 +127,23 @@ export function performanceFor(app){
     else sing(o);
   }
   app.tick=(dt,t)=>{
-    time=t;const delta=dt*(finale?speed:1);
+    time=t;music.flush();rebuildFrame();
     if(finale){
-      const f=finale;f.age+=delta;
-      if(f.age>=1.25&&!f.played){f.played=true;play(square,6);}
-    }
-    if(score){
-      score.age+=delta;while(score.next<score.items.length&&score.next*score.step<=score.age){
-        const index=score.next++,o=score.items[index];sing(o,score.step<.08?.42:1);
-        if(index%Math.max(4,Math.round(1/score.step))===0)music.pad(pitch(o,village.surfaces.get(o.parent)));
-      }if(score.next>=score.items.length)score=null;
-    }
-    if(finale){
-      const f=finale,after=f.age-f.endSong;
+      const f=finale;f.age=music.clock-f.started;
+      const after=f.age-f.length*.54;
       if(after>=0&&!f.parade){f.parade=true;village.wake(t);
         nav.focusOn(new T.Vector3(-1.5,sizes.hero*.36,.6),Math.max(sizes.hero*1.9,(plinthRadius+2.6)/(Math.tan(app.camera.fov*Math.PI/360)*app.camera.aspect)),{pitch:.31,yaw:.17,duration:2.1/speed});}
       while(f.lights<3&&after>=f.lights*.47)village.cascade(f.lights++);
-      if(f.age>=11&&!f.wide){f.wide=true;nav.pullBack(5/speed);}
-      if(f.age>=15)sky.reveal(Math.min(1,(f.age-15)/5.6));
-      if(f.age>=22.5)finish();
+      if(f.age>=f.length*.68&&!f.wide){f.wide=true;nav.pullBack(5/speed);}
+      if(f.age>=f.length*.78){
+        if(!f.written){f.written=true;music.swell();}
+        sky.reveal(Math.min(1,(f.age-f.length*.78)/Math.max(1,f.length*.18)));
+      }
+      if(f.age>=f.length+.35)finish();
     }
     if(stormQueue.length){stormAge+=dt;while(stormAge>=.035&&stormQueue.length){stormAge-=.035;sing(stormQueue.shift(),.25);}}
-    sky?.update(t,app.camera);effects.update(dt);ribbon.update(t,!!score||!!finale);feedback.update(dt,t);
+    sky?.update(t,app.camera);effects.update(dt);ribbon.update(t,music.inChorus||!!finale);feedback.update(dt,t);
   };
-  return {tree,eligible,play,start,skip:()=>finish(true),storm,react,itemTap,feedback,get sky(){return sky;},burst:p=>effects.burst(p,true),
-    get active(){return !!finale;},get age(){return finale?.age;},get completed(){return completed;},get playing(){return !!score;}};
+  return {tree,eligible,play,start,rebuild,get rebuilding(){return !!replay;},skip:()=>replay?endRebuild():finish(true),storm,react,itemTap,feedback,get sky(){return sky;},burst:p=>effects.burst(p,true),
+    get active(){return !!finale;},get age(){return finale?.age;},get completed(){return completed;},get playing(){return music.inChorus;}};
 }

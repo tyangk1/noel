@@ -57,7 +57,7 @@ export function sharing(app,button){
       button(sheet,format,()=>{story=format==='story';capture();},format,label);
     const share=button(sheet,'send-link',async()=>{
       const to=cleanRecipient(name.value);
-      const url=location.origin+location.pathname+'#t='+shareCode()+(to?'&to='+encodeURIComponent(to):'');
+      const url=location.origin+location.pathname+'#t='+shareCode()+(app.music.enabled?'&song='+app.music.selected.id:'')+(to?'&to='+encodeURIComponent(to):'');
       try{if(navigator.share){await navigator.share({url});return;}}catch(e){if(e.name==='AbortError')return;}
       let copied=false;try{await navigator.clipboard.writeText(url);copied=true;}catch{
         const input=document.createElement('textarea');input.value=url;input.style.cssText='position:fixed;opacity:0';document.body.append(input);input.select();copied=document.execCommand('copy');input.remove();}

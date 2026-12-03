@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {getPlacedTreeItems,onChange} from './state.js';
+import {getPlacedTreeItems,onChange,state,viewing} from './state.js';
 import {family} from './catalog.js';
 import {pitch} from './music.js';
 
@@ -16,11 +16,11 @@ export function hangFeedback(app){
   }
   lights.setAttribute('position',new T.Float32BufferAttribute(coords,3));
   const fairy=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{warm:{value:0},wave:{value:-2},time:{value:0},pixels:{value:844},spark:{value:globe.starMap}},
-    vertexShader:`uniform float warm,wave,time,pixels; varying float glow;
+    uniforms:{power:{value:0},warm:{value:0},wave:{value:-2},time:{value:0},pixels:{value:844},spark:{value:globe.starMap}},
+    vertexShader:`uniform float power,warm,wave,time,pixels; varying float glow;
       void main(){vec4 p=modelViewMatrix*vec4(position,1.);
       float crest=max(0.,1.-abs((position.y-.65)/3.07-wave)*5.);
-      glow=(.31+.62*warm)*(.78+.22*sin(time*1.7+position.y*19.))+crest;
+      glow=power*(.31+.62*warm)*(.78+.22*sin(time*1.7+position.y*19.))+crest;
       gl_PointSize=clamp(pixels*(.10+.16*glow)/-p.z,2.,30.);
       gl_Position=projectionMatrix*p;}`,
     fragmentShader:`uniform sampler2D spark; varying float glow;
@@ -28,11 +28,18 @@ export function hangFeedback(app){
   const strand=new T.Points(lights,fairy);root.add(strand);
   const viewport=new T.Vector4();
   strand.onBeforeRender=r=>{fairy.uniforms.pixels.value=r.getCurrentViewport(viewport).w;};
-  let waveAge=2;
+  let waveAge=2,glow=0,value=0,lit=false,replayCount=viewing?0:null;
+  function lightUp(){lit=true;glow=0;waveAge=0;music.lights();}
+  function relight(){app.treeLight(value,glow);fairy.uniforms.warm.value=value;globe.warmth(value);}
+
   function warm(){
-    const n=getPlacedTreeItems(surface.id).filter(o=>family(o.kind)==='ornaments').length;
-    const value=1-Math.exp(-n/8);
-    fairy.uniforms.warm.value=value;globe.warmth(value);
+    const n=replayCount??getPlacedTreeItems(surface.id).filter(o=>family(o.kind)==='ornaments').length;
+    value=1-Math.exp(-n/10);
+    if(replayCount==null){
+      lit=state.strokes.some(s=>s.parent===surface.id&&family(s.kind)==='lights');
+      glow=lit?1:0;
+    }
+    relight();
   }
   warm();onChange(warm);
 
@@ -63,25 +70,32 @@ export function hangFeedback(app){
     editor.flash(item.id);
     const point=editor.worldPoint(item.id),m=pitch(item,s);
     if(family(item.kind)!=='ornaments'){burst(point,1.5);music.note(m,item.kind);return;}
-    const ms=performance.now();combo=ms-lastHang<=450?combo+1:1;lastHang=ms;
-    music.note(pitch(item,s,Math.min(combo-1,5)),item.kind);music.reaction('tink');navigator.vibrate?.(8);
+    const ms=performance.now();if(!item.companion){combo=ms-lastHang<=450?combo+1:1;lastHang=ms;}
+    const lift=Math.min(5,Math.max(0,combo-1)+(item.companion?1:0));
+    music.note(music.playing?m:pitch(item,s,lift),item.kind,0,item.companion?.68:1,lift);
+    if(!item.companion&&!viewing){music.reaction('tink');navigator.vibrate?.(8);}
     burst(point);
     if(s!==surface)return;
     dipPoint.value.fromArray(item.position);dipAge=0;
-    if(combo>=4){
+    if(combo>=4&&!item.companion&&!viewing){
       waveAge=0;app.comboGlint?.(combo,point);
       if(combo===4)[0,4,7].forEach((n,i)=>music.note(76+n,'bell',.065*(i+1),.24));
     }
-    const items=getPlacedTreeItems(s.id).filter(o=>family(o.kind)==='ornaments');
-    if(items.length===4&&!welcomed){welcomed=true;village.peek();}
-    if(items.length===6&&!visited){
+    if(viewing||item.companion)return;
+    const items=getPlacedTreeItems(s.id).filter(o=>family(o.kind)==='ornaments'&&!o.companion);
+    if(items.length>=4&&!welcomed){welcomed=true;village.peek();}
+    if(items.length>=6&&!visited){
       visited=true;
       const low=items.reduce((a,b)=>a.position[1]<b.position[1]?a:b);
       const contact=s.anchor.worldToLocal(editor.worldPoint(low.id)),batPoint=new T.Vector3();
-      village.visitCat(()=>s.anchor.localToWorld(batPoint.copy(contact)),()=>{editor.flash(low.id);music.note(pitch(low,s),low.kind,0,.55);});
+      village.visitCat(()=>s.anchor.localToWorld(batPoint.copy(contact)),()=>{if(!state.items.includes(low))return;editor.flash(low.id);music.note(pitch(low,s),low.kind,0,.55);});
     }
   }
-  return {placed,burst,shimmer(){waveAge=0;},update(dt,t){
+  function garland(){[60,64,67,72,76].forEach((n,i)=>music.note(n,'bell',i*.14,.48));}
+  return {get lightsReady(){return glow>=1;},placed,burst,lightUp,garland,replay(n){replayCount=n;warm();},shimmer(){waveAge=0;},update(dt,t){
+    if(lit&&glow<1){glow=Math.min(1,glow+dt/1.2);relight();}
+    fairy.uniforms.power.value=glow;strand.visible=glow>0||waveAge<1.3;
+    lights.setDrawRange(0,lit?Math.ceil(lamps*glow):lamps);
     waveAge+=dt;dipAge+=dt;dip.value=.13*Math.exp(-dipAge*5)*Math.sin(dipAge*18);
     fairy.uniforms.wave.value=waveAge<1.3?waveAge-.12:-2;fairy.uniforms.time.value=t;
     if(!dust.visible)return;

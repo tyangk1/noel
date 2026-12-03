@@ -17,7 +17,7 @@ export function interfaceFor(app){
   const {editor,nav,camera,village,globe}=app,by=id=>document.getElementById(id),canvas=by('world');
   let category=null,kind=null,colour=0,entered=false,selected=null;
   const guided=!viewing&&!(state.items.length||state.strokes.length||Object.keys(state.looks).length||Object.keys(state.paint).length);
-  const variety=[['bauble',0],['drop',10],['bauble',6],['cane',0],['bird',3],['bauble',9],['bell',10],['drop',7]];
+  const variety=[['bauble',0],['drop',10],['bauble',6],['cane',0],['bird',3],['bauble',9],['bell',10],['drop',7],['onion',0],['flake',11],['cookie',2],['bell',3],['glitter',0],['onion',10]];
   let auto=true,sequence=0;
   const show=app.performance,music=app.music;
   let lastShake=0,motionRequested=false,viewerTouched=false,unlockTap=false;
@@ -28,7 +28,14 @@ export function interfaceFor(app){
     if(fn)b.addEventListener('click',fn);parent.append(b);return b;
   }
   const tone=(hz=520)=>music.note(Math.round(69+12*Math.log2(hz/440)),'parcel',0,.35);
-  function unlock(){music.unlock();}
+  let notified=false;
+  function unlock(){
+    music.unlock();
+    if(music.ios&&!notified){
+      notified=true;const hint=button(document.querySelector('main'),'silent-hint',()=>hint.remove(),null,'🔔 Tắt chế độ im lặng để nghe cây hát');
+      hint.setAttribute('aria-label','🔔 Tắt chế độ im lặng để nghe cây hát · Đóng');setTimeout(()=>hint.remove(),5000);
+    }
+  }
   function requestMotion(){
     if(!motionRequested&&!viewing&&window.DeviceMotionEvent?.requestPermission){
       motionRequested=true;window.DeviceMotionEvent.requestPermission().catch(()=>{});
@@ -41,14 +48,15 @@ export function interfaceFor(app){
     if(a&&Math.hypot(a.x||0,a.y||0,a.z||0)>17&&now()-lastShake>1100){lastShake=now();if(!show.active&&!viewing)show.storm();}});
   const back=button(by('history'),'undo',()=>{undo();music.reaction('undo');},'undo','Hoàn tác');
   button(by('history'),'home',()=>{setCategory(null);app.home();},'home','Về toàn cảnh');
-  const entry=button(by('entry'),'enter',()=>enter(nav.mode==='entering'),'enter','Vào làng');
+  button(by('history'),'music',musicSheet,null,'♪ Nhạc').setAttribute('aria-label','Nhạc');
+  const entry=button(by('entry'),'enter',()=>enter(nav.mode==='entering'),'enter',viewing?'Mở quà 🎁':'Vào làng');
   function enter(skip=false){
-    if(!entered){entered=true;if(!viewing){unlock();requestMotion();tone(523);}}
-    nav.enter(skip,guided);entry.lastElementChild.textContent='Bỏ qua';entry.setAttribute('aria-label','Bỏ qua');
+    if(!entered){entered=true;unlock();if(!viewing){requestMotion();tone(523);}}
+    nav.enter(skip,guided||viewing);entry.lastElementChild.textContent='Bỏ qua';entry.setAttribute('aria-label','Bỏ qua');
     if(skip)inside();
   }
   function inside(){
-    if(viewing&&!show.active&&!show.completed)show.start();
+    if(viewing)show.rebuild();
     by('entry').hidden=true;by('tools').hidden=by('top').hidden=viewing;
     document.body.classList.add('inside');
     if(!viewing){setCategory('ornaments');by('drawer').hidden=true;}
@@ -101,10 +109,11 @@ export function interfaceFor(app){
   const photos=sharing(app,button);
   const minute=firstMinute(app,{guided,project:pointOnScreen,button});
   const gift=button(by('actions'),'finale',()=>{setCategory(null);photos.dismiss();show.start();},null,'🎁 Xem điều kỳ diệu');
-  const skip=button(by('end-controls'),'skip-finale',()=>show.skip(),'skip','Bỏ qua');
+  const skip=button(by('end-controls'),'skip-finale',()=>show.skip(),'skip',viewing?'Bỏ qua ›':'Bỏ qua');
   const own=button(by('end-controls'),'own',()=>{historyReplace();location.reload();},'paint','Tạo cây của bạn');
   function historyReplace(){window.history.replaceState(null,'',location.pathname+location.search);}
-  own.hidden=true;skip.hidden=true;
+  const resend=button(by('end-controls'),'viewer-share',shareSheet,'share','Chia sẻ');
+  own.hidden=resend.hidden=skip.hidden=true;
   function collect(k){
     setCategory('ornaments');kind=k;auto=false;highlight();
     const tray=by('tray'),b=tray.querySelector('[data-action="'+k+'"]');
@@ -127,7 +136,23 @@ export function interfaceFor(app){
     setCategory(null);openPanel('share');heading('Chia sẻ');
     photos.controls(panel,()=>{const id=show.tree();closePanel();show.play(getPlacedTreeItems(id).length?id:'square-fir');});
   }
-  let audible=true,jingle=false;
+  function musicSheet(){
+    if(guided&&!category&&!show.completed)setCategory('ornaments');
+    by('drawer').hidden=true;openPanel('music');heading('Nhạc Giáng sinh');
+    const select=id=>{const keep=panel.scrollTop;music.select(id);musicSheet();panel.scrollTop=keep;};
+    const group=text=>{const h=document.createElement('p');h.className='music-group';h.textContent=text;panel.append(h);};
+    const list=songs=>{for(const song of songs){
+      const row=button(panel,'song-'+song.id,()=>select(song.id),null,song.name);
+      row.title=song.vi;row.setAttribute('aria-pressed',music.enabled&&music.selected===song);
+    }};
+    group('Bản thu nhạc Noel');list(music.recordings);
+    group('Hộp nhạc · nốt treo đồ hoà theo nhịp');list(music.carols);
+    button(panel,'music-off',()=>select(null),null,'Tắt nhạc').setAttribute('aria-pressed',!music.enabled);
+    const volume=button(panel,'volume',()=>{music.stepVolume();refreshVolume();},null,'Âm lượng');
+    function refreshVolume(){volume.lastChild.textContent='Âm lượng · '+['Nhỏ','Vừa','Lớn'][music.volume];}
+    refreshVolume();
+    const note=document.createElement('p');note.className='music-credit';note.textContent=music.credit;panel.append(note);
+  }
   function moreSheet(){
     if(!panel.hidden&&panel.dataset.mode==='more'){closePanel();return;}
     setCategory(null);openPanel('more');heading('Thêm');more.setAttribute('aria-expanded','true');
@@ -141,10 +166,9 @@ export function interfaceFor(app){
     row('calendar','Lịch',openCalendar);
     row('discoveries','Quà bí mật',progress,'journal');
     row('guide','Hướng dẫn',()=>{closePanel();guide();},'help');
-    const carol=row('carol','Nhạc Jingle Bells',()=>{jingle=music.toggleCarol();carol.setAttribute('aria-pressed',jingle);});
-    carol.setAttribute('aria-pressed',jingle);
-    const sound=row('sound','Âm thanh',()=>{unlock();audible=!music.toggleMute();sound.setAttribute('aria-pressed',audible);if(audible)tone();});
-    sound.setAttribute('aria-pressed',audible);
+    row('carol','Nhạc',musicSheet).setAttribute('aria-pressed',music.enabled);
+    const sound=row('sound','Âm thanh',()=>{unlock();music.toggleMute();sound.setAttribute('aria-pressed',!music.muted);if(!music.muted)tone();});
+    sound.setAttribute('aria-pressed',!music.muted);
     const day=row('day-night','Ngày / Đêm',()=>setNight(!state.night),state.night?'moon':'sun');
     row('share','Chia sẻ',shareSheet);
     const forward=row('redo','Làm lại',redo);
@@ -170,14 +194,14 @@ export function interfaceFor(app){
   };
   onChange(()=>panelRefresh?.());
   app.onFinaleEnd=()=>{
-    own.hidden=!viewing;
-    if(viewing){shareSheet();return;}
+    own.hidden=resend.hidden=!viewing;
+    if(viewing)return;
     setCategory(null);openPanel('explore');heading('Khám phá làng');
     const line=document.createElement('p');line.textContent='🎁 5 quà bí mật · 📅 quà mỗi ngày · 👕 thay đồ cho Ông già Noel';panel.append(line);
     button(panel,'explore',()=>{closePanel();app.home();hiddenGifts.highlight();},null,'Khám phá');
     button(panel,'share-friends',shareSheet,null,'Gửi cho bạn bè');
   };
-  app.frame=()=>{skip.hidden=!show.active;if(entered&&nav.mode==='world'&&!by('entry').hidden)inside();alignMenu();};
+  app.frame=()=>{skip.hidden=!show.active&&!show.rebuilding;if(entered&&nav.mode==='world'&&!by('entry').hidden)inside();alignMenu();};
   const catButtons=new Map();
   for(const [cat,label] of Object.entries({ornaments:'Trang trí',lights:'Đèn',garlands:'Kim tuyến',toppers:'Ngôi sao',props:'Đồ vật'}))
     catButtons.set(cat,button(by('categories'),cat,()=>setCategory(category===cat&&!by('drawer').hidden?null:cat),cat,label));
@@ -187,7 +211,7 @@ export function interfaceFor(app){
   function dismissed(stage){try{return !!localStorage.getItem('noel-hint-'+stage);}catch{return false;}}
   button(hint,'dismiss-hint',()=>{try{localStorage.setItem('noel-hint-'+hintStage,'1');}catch{}hint.hidden=true;},'close').setAttribute('aria-label','Ẩn gợi ý');
   function status(){
-    const eligible=show.eligible();gift.hidden=!eligible;back.disabled=!canUndo();
+    const eligible=show.eligible();gift.hidden=!eligible||!minute.readyForGift;back.disabled=!canUndo();
     hintStage=state.items.length?'progress':'empty';
     caption.textContent=state.items.length?'Thêm ngôi sao trên đỉnh và ít nhất 8 món để mở quà':'Kéo đồ trang trí thả lên cây 🎄';
     hint.firstElementChild.hidden=!!state.items.length;hint.hidden=guided||show.completed||eligible||dismissed(hintStage);
@@ -295,11 +319,14 @@ export function interfaceFor(app){
     if(viewing||show.active||!entered||nav.mode==='entering')return;
     minute.stopMotion();
     const x=e.clientX,y=e.clientY;pointers.set(e.pointerId,{x,y});
-    if(pointers.size>1){clearHold();clearTimeout(tapTimer);previousTap=null;if(gesture?.mode==='brush')editor.finishBrush(true);editor.dropPreview();const middle=pair();gesture={mode:'pair',pair:middle,pivot:editor.hit(middle.x,middle.y)?.point};closeMenu();return;}
+    if(pointers.size>1){clearHold();clearTimeout(tapTimer);previousTap=null;if(gesture?.mode==='brush')editor.finishBrush(true);if(gesture?.mode==='wrap')editor.cancelWrap();editor.dropPreview();const middle=pair();gesture={mode:'pair',pair:middle,pivot:editor.hit(middle.x,middle.y)?.point};closeMenu();return;}
     const id=editor.pick(x,y);
     gesture={x,y,lastX:x,lastY:y,lastAt:now(),mode:e.button===2?'pan':'pending',id,
       turnable:id==null&&minute.near()&&editor.hit(x,y)?.surface.id!=='square-fir'};
     if(e.button===2)return;
+    if(minute.lighting()&&(category==='ornaments'||!category)){
+      gesture.mode='wrap';gesture.length=0;gesture.over=0;gesture.dir=1;return;
+    }
     if(id!=null)timer=setTimeout(()=>{if(gesture?.mode==='pending'){gesture.mode='move';closeMenu();}},440);
     else if(isBrush(kind)){closeMenu();gesture.mode='brush';editor.brush(kind,colour,editor.hit(x,y));}
   });
@@ -308,6 +335,14 @@ export function interfaceFor(app){
     const x=e.clientX,y=e.clientY;pointers.set(e.pointerId,{x,y});
     if(pointers.size>=2){const p=pair(),last=gesture.pair;if(last){nav.pan(p.x-last.x,p.y-last.y,canvas.clientHeight);nav.zoom(last.d/p.d,gesture.pivot);}gesture.pair=p;return;}
     const g=gesture,dx=x-g.lastX,dy=y-g.lastY;
+    if(g.mode==='wrap'){
+      const distance=Math.hypot(dx,dy);g.length+=distance;
+      if(editor.hit((x+g.lastX)/2,(y+g.lastY)/2)?.surface.id==='square-fir')g.over+=distance;
+      if(g.over>6){
+        if(Math.abs(x-g.x)>10)g.dir=Math.sign(x-g.x);
+        editor.previewWrap(village.surfaces.get('square-fir'),g.dir,Math.min(1,g.over/120));
+      }
+    }
     if(g.mode==='pending'&&Math.hypot(x-g.x,y-g.y)>6){clearHold();g.mode=g.turnable&&Math.abs(x-g.x)>Math.abs(y-g.y)*1.25?'turn':'orbit';if(g.mode==='turn')minute.startTurn();closeMenu();}
     if(g.mode==='turn'){const at=now();minute.turn(dx,(at-g.lastAt)/1000);g.lastAt=at;}
     if(g.mode==='orbit')nav.orbit(dx,dy);if(g.mode==='pan')nav.pan(dx,dy,canvas.clientHeight);
@@ -320,6 +355,10 @@ export function interfaceFor(app){
     if(g?.mode==='pair'||g?.mode==='wait'){gesture=pointers.size?{mode:'wait'}:null;return;}
     gesture=null;if(!g)return;
     const x=e.clientX,y=e.clientY;
+    if(g.mode==='wrap'){
+      if(!cancel&&g.length>=120&&g.over>=g.length*.55)editor.wrap(village.surfaces.get('square-fir'),g.dir);
+      else editor.cancelWrap();return;
+    }
     if(g.mode==='turn'){minute.stopTurn();return;}
     if(g.mode==='move'){
       const item=state.items.find(o=>o.id===g.id);if(item&&!cancel)editor.place(item.kind,item.colour,editor.hit(x,y,g.id),g.id);editor.dropPreview();
@@ -331,7 +370,8 @@ export function interfaceFor(app){
         if(minute.near()&&h?.surface.id!=='square-fir'){minute.glint(x,y,'✧');return;}
         if(h?.surface.type==='tree'){
           const [toy,tint]=auto?variety[sequence%variety.length]:[kind,colour];
-          if(editor.tapHang(toy,tint,h,x,y)){
+          const cluster=h.surface.id==='square-fir'&&minute.clustering?{variety,number:minute.count+1}:null;
+          if(editor.tapHang(toy,tint,h,x,y,cluster)){
             if(auto){
               sequence++;[kind,colour]=variety[sequence%variety.length];highlight();
               for(const [i,b] of [...by('swatches').children].entries())b.setAttribute('aria-pressed',i===colour);
@@ -349,8 +389,8 @@ export function interfaceFor(app){
       }
     }
   }
-  canvas.addEventListener('pointerup',e=>{if(show.active){if(!unlockTap)show.skip();return;}if(viewing)return;if(!entered||nav.mode==='entering'){if(!entered)show.storm();enter(entered);}else release(e);});canvas.addEventListener('pointercancel',e=>release(e,true));
+  canvas.addEventListener('pointerup',e=>{if(show.active){if(!unlockTap)show.skip();return;}if(viewing&&entered)return;if(!entered||nav.mode==='entering'){if(!entered&&!viewing)show.storm();enter(entered);}else release(e);});canvas.addEventListener('pointercancel',e=>release(e,true));
   canvas.addEventListener('wheel',e=>{e.preventDefault();if(entered&&!show.active&&!viewing){closeMenu();nav.zoom(Math.exp(T.MathUtils.clamp(e.deltaY,-350,350)*.002),editor.hit(e.clientX,e.clientY)?.point);}},{passive:false});
-  if(viewing){document.body.classList.add('viewer');enter();}
+  if(viewing)document.body.classList.add('viewer');
   return {enter,setCategory,pointOnScreen,menu};
 }

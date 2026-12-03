@@ -2,7 +2,7 @@ import {kinds,family,palette} from './catalog.js';
 
 import {sizeSteps} from './scale.js';
 
-const version=5;
+const version=6;
 const empty=()=>({v:version,items:[],strokes:[],paint:{},looks:{},night:true});
 export const state=empty();
 const listeners=new Set(), past=[], future=[];
@@ -29,13 +29,13 @@ export function serialize(value=state){
   const pos=p=>p.forEach(n=>word(Math.round(n*100)));
   word(value.items.length);
   for(const o of value.items){
-    word(o.id);byte(kinds.indexOf(o.kind));byte(o.colour+16*o.size);byte(o.rotation);
+    word(o.id);byte(kinds.indexOf(o.kind));byte(o.colour+16*o.size);byte(o.rotation|(o.companion?128:0));
     byte(o.note??255);
     word(ref.get(o.parent));pos(o.position);o.normal.forEach(n=>byte(Math.round(n*127)));
   }
   word(value.strokes.length);
   for(const s of value.strokes){
-    byte(kinds.indexOf(s.kind));byte(s.colour);word(ref.get(s.parent));word(s.points.length);s.points.forEach(pos);
+    word(s.id??0);byte(kinds.indexOf(s.kind));byte(s.colour);word(ref.get(s.parent));word(s.points.length);s.points.forEach(pos);
   }
   word(Object.keys(value.paint).length);
   for(const [id,col] of Object.entries(value.paint)){word(ref.get(id));byte(col);}
@@ -54,17 +54,17 @@ export function deserialize(code){
   const byte=()=>{if(i>=data.length)throw Error('Incomplete village');return data.charCodeAt(i++);};
   const word=()=>byte()+(byte()<<8),signed=n=>n>32767?n-65536:n;
   const pos=()=>[signed(word())/100,signed(word())/100,signed(word())/100];
-  const version=byte();if(![2,3,4,5].includes(version))throw Error('Unknown village');
+  const version=byte();if(![2,3,4,5,6].includes(version))throw Error('Unknown village');
   const v=empty();v.night=!!byte();const names=[];
   for(let n=word();n--;){const len=byte();names.push(new TextDecoder().decode(Uint8Array.from({length:len},byte)));}
   const parent=()=>{const s=names[word()];if(!s)throw Error('Unknown surface');return s;};
   const parents=new Map();
   for(let n=word();n--;){
-    const id=word(),kind=kinds[byte()],cs=byte(),rotation=byte();
+    const id=word(),kind=kinds[byte()],cs=byte(),flags=byte(),rotation=version>=6?flags&127:flags;
     if(!['ornaments','props','toppers'].includes(family(kind))||!id||parents.has(id)||cs%16>=palette.length||(cs>>4)>4||rotation>11||v.items.length>=300)throw Error('Invalid item');
     const note=version>=3?byte():255;
     if(note!==255&&(note<48||note>96))throw Error('Invalid note');
-    v.items.push({...(note===255?{}:{note}),id,kind,colour:cs%16,size:version<4?legacySteps[cs>>4]:cs>>4,rotation,parent:parent(),position:pos(),normal:Array.from({length:3},()=>{const b=byte();return (b>127?b-256:b)/127;})});
+    v.items.push({...(version>=6&&flags&128?{companion:true}:{}),...(note===255?{}:{note}),id,kind,colour:cs%16,size:version<4?legacySteps[cs>>4]:cs>>4,rotation,parent:parent(),position:pos(),normal:Array.from({length:3},()=>{const b=byte();return (b>127?b-256:b)/127;})});
     parents.set(id,v.items.at(-1).parent);
   }
   for(const [id,surface] of parents){
@@ -76,9 +76,9 @@ export function deserialize(code){
     }
   }
   for(let n=word();n--;){
-    const kind=kinds[byte()],colour=byte(),id=parent(),points=Array.from({length:word()},pos);
+    const strokeId=version>=6?word():0,kind=kinds[byte()],colour=byte(),id=parent(),points=Array.from({length:word()},pos);
     if(!['lights','garlands','snow'].includes(family(kind))||kind==='eraser'||colour>=palette.length||points.length<2||v.items.length+v.strokes.length>=300)throw Error('Invalid stroke');
-    v.strokes.push({kind,colour,parent:id,points});
+    v.strokes.push({id:strokeId,kind,colour,parent:id,points});
   }
   for(let n=word();n--;){const id=parent(),colour=byte();if(colour>=palette.length)throw Error('Invalid paint');v.paint[id]=colour;}
   if(version>=5)for(let n=word();n--;){
