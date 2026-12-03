@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {lettering} from './celebration.js';
-import {shareCode,cleanRecipient} from './state.js';
+import {clipSharing} from './clip.js';
+import {viewing,shareCode,cleanRecipient} from './state.js';
 
 function frame(c,w,h){
   const inset=w*.038,edge=w*.052;
@@ -49,12 +50,17 @@ export function sharing(app,button){
     catch(e){if(e.name==='AbortError')return;}
     fallback(file);
   }
+  const record=clipSharing(app,button,()=>{story=true;capture();});
   function controls(sheet,play){
     const label=document.createElement('label'),name=document.createElement('input');
     label.className='recipient';label.textContent='Gửi tới (tên)';name.maxLength=24;name.autocomplete='off';
     name.type='text';label.append(name);sheet.append(label);
     for(const [format,label] of [['square','Lưu ảnh vuông'],['story','Lưu ảnh story']])
       button(sheet,format,()=>{story=format==='story';capture();},format,label);
+    const clip=button(sheet,'record-clip',()=>record(sheet,cleanRecipient(name.value)),null,'Quay clip');
+    const slate=document.createElement('i');slate.textContent='🎬';slate.setAttribute('aria-hidden','true');clip.prepend(slate);
+    clip.setAttribute('aria-label','🎬 Quay clip');
+    clip.disabled=viewing?!app.performance.completed:!app.performance.eligible();
     const share=button(sheet,'send-link',async()=>{
       const to=cleanRecipient(name.value);
       const url=location.origin+location.pathname+'#t='+shareCode()+(app.music.enabled?'&song='+app.music.selected.id:'')+(to?'&to='+encodeURIComponent(to):'');

@@ -110,6 +110,24 @@ function restore(from,to){if(from.length){to.push(serialize());Object.assign(sta
 export const undo=()=>restore(past,future), redo=()=>restore(future,past);
 export const clear=()=>edit(s=>Object.assign(s,empty(),{night:s.night}));
 export const setNight=night=>edit(s=>{s.night=!!night;});
+const archiveKey='noel-village-archive';
+export function archivedVillages(){
+  if(viewing)return [];
+  return JSON.parse(localStorage.getItem(archiveKey)||'[]');
+}
+export function switchVillage(entry){
+  if(viewing)return false;
+  const archive=archivedVillages();
+  if(entry&&!archive.some(row=>row.code===entry.code&&row.date===entry.date))return false;
+  if(entry)deserialize(entry.code);
+  const next=entry?.code??serialize(empty()),current=serialize();
+  const previous=archive.filter(row=>!entry||row.code!==entry.code||row.date!==entry.date);
+  previous.unshift({date:Date.now(),count:state.items.length+state.strokes.length,code:current});
+  localStorage.setItem(archiveKey,JSON.stringify(previous.slice(0,3)));
+  try{localStorage.setItem(storage,next);}
+  catch(error){localStorage.setItem(archiveKey,JSON.stringify(archive));throw error;}
+  return true;
+}
 export function shareCode(){
   let strokes=state.strokes;
   let code=serialize();

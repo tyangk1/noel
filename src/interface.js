@@ -3,7 +3,7 @@ import * as T from 'three';
 import {categories,palette,family,atlasKinds,secrets,advent} from './catalog.js';
 import {icon} from './icons.js';
 import {sharing} from './sharing.js';
-import {viewing,getPlacedTreeItems,state,setNight,undo,redo,clear,canUndo,canRedo,onChange} from './state.js';
+import {archivedVillages,switchVillage,viewing,getPlacedTreeItems,state,setNight,undo,redo,clear,canUndo,canRedo,onChange} from './state.js';
 
 import {found,available,treasures,season} from './discoveries.js';
 import {guidance,hand} from './guide.js';
@@ -45,7 +45,7 @@ export function interfaceFor(app){
   document.addEventListener('touchend',unlock,{capture:true,once:true});
   document.addEventListener('keydown',unlock,{capture:true,once:true});
   window.addEventListener('devicemotion',e=>{const a=e.acceleration||e.accelerationIncludingGravity;
-    if(a&&Math.hypot(a.x||0,a.y||0,a.z||0)>17&&now()-lastShake>1100){lastShake=now();if(!show.active&&!viewing)show.storm();}});
+    if(a&&Math.hypot(a.x||0,a.y||0,a.z||0)>17&&now()-lastShake>1100){lastShake=now();if(!app.clipFrame&&!show.active&&!viewing)show.storm();}});
   const back=button(by('history'),'undo',()=>{undo();music.reaction('undo');},'undo','Hoàn tác');
   button(by('history'),'home',()=>{setCategory(null);app.home();},'home','Về toàn cảnh');
   button(by('history'),'music',musicSheet,null,'♪ Nhạc').setAttribute('aria-label','Nhạc');
@@ -171,12 +171,35 @@ export function interfaceFor(app){
     sound.setAttribute('aria-pressed',!music.muted);
     const day=row('day-night','Ngày / Đêm',()=>setNight(!state.night),state.night?'moon':'sun');
     row('share','Chia sẻ',shareSheet);
+    row('new-tree','🌱 Cây mới',()=>{
+      openPanel('confirm');heading('Bắt đầu cây mới? Cây hiện tại được cất lại.');
+      row('start-tree','Bắt đầu',()=>switchTree(),null);
+      row('cancel-tree','Huỷ',moreSheet,null);
+    },null);
+    row('archive','Cây đã cất',()=>{
+      openPanel('archive');heading('Cây đã cất');
+      try{
+        const entries=archivedVillages();
+        if(!entries.length)panelNote('Chưa có cây đã cất.');
+        for(const entry of entries){
+          const b=row('restore-tree',new Date(entry.date).toLocaleString('vi-VN'),()=>switchTree(entry),null);
+          const count=document.createElement('small');count.textContent=entry.count+' món';b.append(count);
+        }
+      }catch{panelNote('Chưa mở được cây đã cất.');}
+    },'tree-style');
     const forward=row('redo','Làm lại',redo);
     const trash=row('clear','Xoá hết',()=>{openPanel('confirm');heading('Xoá hết trang trí?');
       row('cancel','Giữ lại',moreSheet,'close');row('confirm-clear','Xoá hết',()=>{clear();closeMenu();},'delete');
     },'delete');
     panelRefresh=()=>{forward.disabled=!canRedo();trash.disabled=!(state.items.length||state.strokes.length||Object.keys(state.paint).length||Object.keys(state.looks).length);
       day.firstElementChild.outerHTML=icon(state.night?'moon':'sun');day.setAttribute('aria-pressed',state.night);};panelRefresh();
+  }
+  function panelNote(message){const line=document.createElement('p');line.textContent=message;panel.append(line);}
+  function switchTree(entry){
+    try{
+      if(!switchVillage(entry))return;
+      history.replaceState({...history.state,enterTree:true},'');location.reload();
+    }catch{panelNote('Chưa lưu được cây. Hãy thử lại.');}
   }
   async function openCalendar(){
     setCategory(null);const generation=openPanel('calendar');heading('Lịch');
@@ -218,10 +241,11 @@ export function interfaceFor(app){
   }
   status();onChange(status);
   document.addEventListener('pointerdown',e=>{
+    if(e.target.closest('#clip-layer'))return;
     if(selected!==null&&!by('menu').contains(e.target))closeMenu();
     else if(!panel.hidden&&!panel.contains(e.target)&&!more.contains(e.target)&&!by('photo-overlay').contains(e.target))closePanel();
   },true);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.body.classList.contains('clip-open'))closeMenu();});
   function thumb(k){
     const img=document.createElement('i');img.className='toy-thumb';
     const extra=[...secrets,...advent],base=atlasKinds.includes(k),rows=base?atlasKinds:extra;
@@ -392,5 +416,8 @@ export function interfaceFor(app){
   canvas.addEventListener('pointerup',e=>{if(show.active){if(!unlockTap)show.skip();return;}if(viewing&&entered)return;if(!entered||nav.mode==='entering'){if(!entered&&!viewing)show.storm();enter(entered);}else release(e);});canvas.addEventListener('pointercancel',e=>release(e,true));
   canvas.addEventListener('wheel',e=>{e.preventDefault();if(entered&&!show.active&&!viewing){closeMenu();nav.zoom(Math.exp(T.MathUtils.clamp(e.deltaY,-350,350)*.002),editor.hit(e.clientX,e.clientY)?.point);}},{passive:false});
   if(viewing)document.body.classList.add('viewer');
+  if(!viewing&&history.state?.enterTree){
+    const {enterTree,...rest}=history.state;history.replaceState(rest,'');enter(true);
+  }
   return {enter,setCategory,pointOnScreen,menu};
 }

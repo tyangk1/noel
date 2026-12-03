@@ -8,7 +8,7 @@ window.noel={setNight,setLightsOn,wakeSanta,showGift,snowOutside,focusOn,getPlac
 if(new URLSearchParams(location.search).has('debug')){
   window.review={app,ui,state};let lights=false,flakes=false;
   window.addEventListener('keydown',e=>{
-    if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(document.body.classList.contains('clip-open')||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
     if(e.key==='1')setLightsOn(lights=!lights);
     if(e.key==='2')wakeSanta();if(e.key==='3')showGift();if(e.key==='4')snowOutside(flakes=!flakes);
     if(e.key==='Enter')ui.enter(true);

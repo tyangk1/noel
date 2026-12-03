@@ -92,7 +92,14 @@ export function hangFeedback(app){
     }
   }
   function garland(){[60,64,67,72,76].forEach((n,i)=>music.note(n,'bell',i*.14,.48));}
-  return {get lightsReady(){return glow>=1;},placed,burst,lightUp,garland,replay(n){replayCount=n;warm();},shimmer(){waveAge=0;},update(dt,t){
+  function clipLights(){
+    const before={lit,glow,waveAge};
+    return {
+      set(power,wave){lit=power>0;glow=power;waveAge=wave;relight();},
+      restore(){({lit,glow,waveAge}=before);relight();}
+    };
+  }
+  return {clipLights,get lightsReady(){return glow>=1;},placed,burst,lightUp,garland,replay(n){replayCount=n;warm();},shimmer(){waveAge=0;},update(dt,t){
     if(lit&&glow<1){glow=Math.min(1,glow+dt/1.2);relight();}
     fairy.uniforms.power.value=glow;strand.visible=glow>0||waveAge<1.3;
     lights.setDrawRange(0,lit?Math.ceil(lamps*glow):lamps);

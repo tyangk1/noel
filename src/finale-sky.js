@@ -31,7 +31,7 @@ export function celebrationSky(scene,starMap){
     if(dedication){
       dedication.hidden=progress<.92;
       if(!dedication.hidden){
-        screen.set(.1,9.24,-.7).project(camera);
+        screen.set(.1,-10.2,-.7).project(camera);
         dedication.style.left=(50+screen.x*50)+'%';dedication.style.top=(50-screen.y*50)+'%';
       }
     }
@@ -40,5 +40,5 @@ export function celebrationSky(scene,starMap){
       sparks[i*3]=-11.4+k*22.8;sparks[i*3+1]=(progress>=1?10.6:11.7+2.84*Math.exp(-((k-.23)**2)/.034))+Math.sin(k*6.28)*(progress>=1?.35:1.1)+(v-.5)*(progress>=1?3:1.1)+.12*Math.sin(t*1.3+i);sparks[i*3+2]=-1+w*.7;}
     geo.attributes.position.needsUpdate=true;dust.material.opacity=.71+.21*Math.sin(t*2.8);
   }
-  return {reveal,update,banner};
+  return {reveal,update,banner,get progress(){return progress;}};
 }

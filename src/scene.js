@@ -81,7 +81,8 @@ export function createScene(canvas){
   const music=instrument(),editor=decoration(scene,world,camera,canvas,finish,music),composer=createPost(renderer,scene,camera,software?0:4);
   if(software)composer.passes[1].enabled=false;
   let time=0,last=0,slow=0,frames=0,quality=software?3:0,first=true,theme=null,festive=0;
-  function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;nav.resize(w/h);renderer.setSize(w,h,false);composer?.setSize(w,h);}
+  let capturing=false,recentFps=60;
+  function resize(){if(capturing)return;const w=canvas.clientWidth,h=canvas.clientHeight;nav.resize(w/h);renderer.setSize(w,h,false);composer?.setSize(w,h);}
   resize();window.addEventListener('resize',resize);
   const lightOffset=new T.Vector3();
   function lighting(){
@@ -117,7 +118,20 @@ export function createScene(canvas){
       else nav.focusOn(p,sizes.cottage);
     }
   }
-  const view={treeLight(value,glow){warmth=value;treeGlow=glow;treeLighting();},finish,music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
+  function clipViewport(){
+    const ratio=renderer.getPixelRatio(),near=camera.near;
+    capturing=true;
+    function size(width,height){
+      renderer.setPixelRatio(1);renderer.setSize(width,height,false);
+      composer.setPixelRatio(1);composer.setSize(width,height);
+      camera.aspect=width/height;camera.near=.07;camera.updateProjectionMatrix();
+    }
+    return {software,weak:software||recentFps<24||navigator.deviceMemory<=2,size,restore(){
+      capturing=false;camera.near=near;renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);
+      resize();nav.update(0);renderer.shadowMap.needsUpdate=true;
+    }};
+  }
+  const view={clipViewport,treeLight(value,glow){warmth=value;treeGlow=glow;treeLighting();},finish,music,scene,camera,renderer,editor,nav,globe,village:world,cottage,focusOn,home(){world.open(false);nav.home();},
     wake(){world.wake(time);},lights(on){festive=+!!on;lighting();},frame:null};
   live=view;
   // A software GL driver can queue several expensive interior frames before
@@ -127,12 +141,19 @@ export function createScene(canvas){
   // iOS can drop the GL context while the share sheet or another app is in front; the village is saved in localStorage, so reload to rebuild it.
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   function render(ms){
+    if(view.clipPreview)return;
     if(software&&fence){
       const status=gl.clientWaitSync(fence,0,0);
       if(status===gl.TIMEOUT_EXPIRED)return;
       gl.deleteSync(fence);fence=null;
     }
+    if(view.clipFrame&&ms-last<1000/30-1)return;
     const elapsed=last?(ms-last)/1000:0;last=ms;const dt=Math.min(elapsed,.16);time+=dt;
+    if(view.clipFrame){
+      view.clipFrame(dt,time,()=>composer.render());
+      if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();}
+      return;
+    }
     nav.update(dt);const nearPlane=T.MathUtils.clamp(nav.distance*.006,.035,.45);if(Math.abs(camera.near-nearPlane)>.004){camera.near=nearPlane;camera.updateProjectionMatrix();}const near=nav.focus.distanceTo(world.cottagePoint);
     const approach=nav.destination.distanceTo(world.cottagePoint);
     if(nav.mode==='world'&&approach<2.2&&nav.targetDistance<22)world.open(true);
@@ -146,10 +167,11 @@ export function createScene(canvas){
     if(!software&&(shadowFocus.distanceToSquared(nav.focus)>.035||Math.abs(shadowRange-nav.distance)>.3||time-lastShadow>.4)){renderer.shadowMap.needsUpdate=true;shadowFocus.copy(nav.focus);shadowRange=nav.distance;lastShadow=time;}
     composer.render();if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();}view.frame?.();
     if(first){first=false;document.body.classList.add('ready');}
-    if(elapsed>0&&quality<3){
+    if(elapsed>0){
       slow+=elapsed;frames++;
       if(slow>=2.3&&frames>=7){
-        if(frames/slow<32){
+        recentFps=frames/slow;
+        if(quality<3&&recentFps<32){
           quality++;const ratio=Math.min(renderer.getPixelRatio(),[0,1.5,1,.85][quality]);
           renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);
           key.shadow.mapSize.setScalar(quality===1?768:512);key.shadow.map?.dispose();key.shadow.map=null;

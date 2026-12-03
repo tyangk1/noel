@@ -255,6 +255,19 @@ export function decoration(scene,village,camera,canvas,finish,music){
       geo.setDrawRange(0,part.isPoints?Math.floor(n*f):3*Math.floor(n*f/3));
     });
   }
+  function clipLights(){
+    const models=state.strokes.filter(s=>s.parent==='square-fir'&&family(s.kind)==='lights')
+      .map(s=>strokeCache.get(s)).filter(Boolean);
+    const parts=models.flatMap(m=>m.children.map(part=>({
+      part,visible:part.visible,range:{...part.geometry.drawRange},count:part.count
+    })));
+    return {
+      set(power){for(const model of models)ranges(model,1,power);},
+      restore(){for(const {part,visible,range,count} of parts){
+        part.visible=visible;part.geometry.setDrawRange(range.start,range.count);if(part.isInstancedMesh)part.count=count;
+      }}
+    };
+  }
   function revealStroke(s){
     const model=strokeCache.get(s);if(!model)return;
     model.visible=true;reveals.set(model,clock);ranges(model,model.userData.light?1:0,0);
@@ -555,11 +568,11 @@ export function decoration(scene,village,camera,canvas,finish,music){
     concealed.add(item.id);
     for(const p of pieces.get(item.id)||[]){p.mesh.setMatrixAt(p.i,shift.makeScale(0,0,0));p.mesh.instanceMatrix.needsUpdate=true;}
   }
-  function drop(item,delay=0){
+  function drop(item,delay=0,quiet=false){
     if(delay){conceal(item);pendingDrops.set(item,clock+delay);return;}
     concealed.delete(item.id);drops.set(item.id,clock);
     if(family(item.kind)==='toppers')flyingStars.add(item.id);
-    flash(item.id);events.placed?.(item);
+    flash(item.id);if(!quiet)events.placed?.(item);
   }
   function hideReplay(items,lines){
     items.forEach(conceal);lines.forEach(s=>{const model=strokeCache.get(s);if(model)model.visible=false;});
@@ -573,7 +586,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
     if(lampsOff.has(id))lampsOff.delete(id);else lampsOff.add(id);
     for(const p of pieces.get(id)||[])if(p.lamp){p.mesh.setColorAt(p.i,tint.setHex(lampsOff.has(id)?0x171927:0xffffff));p.mesh.instanceColor.needsUpdate=true;}
   }
-  function update(t){
+  function update(t,phaseTime=t){
     clock=t;
     for(const [item,at] of pendingDrops)if(t>=at){pendingDrops.delete(item);if(state.items.includes(item))drop(item);}
     for(const [model,start] of reveals){
@@ -581,7 +594,7 @@ export function decoration(scene,village,camera,canvas,finish,music){
       ranges(model,model.userData.light?1:f,f);if(f===1)reveals.delete(model);
     }
     viewHeight.value=canvas.clientHeight;
-    for(const [m,mode,phase] of animated)m.emissiveIntensity=chasing||mode==='chase'?.5+3.8*Math.max(0,Math.cos(t*8-phase)):mode==='twinkle'?1.3+.97*Math.sin(t*2.3+phase*2):1.9;
+    for(const [m,mode,phase] of animated)m.emissiveIntensity=chasing||mode==='chase'?.5+3.8*Math.max(0,Math.cos(phaseTime*8-phase)):mode==='twinkle'?1.3+.97*Math.sin(phaseTime*2.3+phase*2):1.9;
     function pose(id,angle,age,amp){
       if(concealed.has(id))return;
       for(const p of pieces.get(id)||[]){
@@ -602,11 +615,11 @@ export function decoration(scene,village,camera,canvas,finish,music){
       }
     }
     for(const id of hanging){
-      if(!ringing.has(id))pose(id,.024*Math.sin(t*1.8+id),0);
+      if(!ringing.has(id))pose(id,.024*Math.sin(phaseTime*1.8+id),0);
     }
     for(const [id,start] of ringing){
       const age=t-start,amp=Math.max(0,1-age/1.25);
-      const rest=hanging.has(id)?.024*Math.sin(t*1.8+id):0;
+      const rest=hanging.has(id)?.024*Math.sin(phaseTime*1.8+id):0;
       pose(id,rest+Math.sin(age*17)*amp*.15,age,amp);
       if(!amp)ringing.delete(id);
     }
@@ -621,5 +634,5 @@ export function decoration(scene,village,camera,canvas,finish,music){
     return new T.Box3().setFromObject(template(item.kind,item.colour,look(item.id))).applyMatrix4(matrix(item));
   }
   onChange(refresh);refresh();
-  return {wrap,previewWrap,cancelWrap,drop,revealStroke,hideReplay,finishReplay,flash,toggleLamp,events,sprinkle,chase(on){chasing=on;},hit,pick,template,valid,place,tapHang,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,itemBounds,refresh};
+  return {clipLights,wrap,previewWrap,cancelWrap,drop,revealStroke,hideReplay,finishReplay,flash,toggleLamp,events,sprinkle,chase(on){chasing=on;},hit,pick,template,valid,place,tapHang,ghost,dropPreview,action,brush,finishBrush,paint,update,worldPoint,itemBounds,refresh};
 }

@@ -29,6 +29,7 @@ const freq=m=>440*2**((m-69)/12);
 export function instrument(){
   let ctx,bus,master,wind,fire,player,sessionAudio,muted=false,nextBell=8,lastBrush=-1;
   let enabled=true,volume=1,selected=defaultSong,rec=null,recGain=null,recTicket=0,recFor=null,recPaused=null,timer=null,generation=0,lastAmbience=-1;
+  let filming=false;
   const levels=[.11,.20,.32],visuals=[];
   try{
     const prefs=JSON.parse(localStorage.getItem('noel-music')||'{}');
@@ -59,7 +60,7 @@ export function instrument(){
   function recElement(){
     if(rec)return rec;
     rec=new Audio();rec.preload='auto';rec.playsInline=true;rec.setAttribute('playsinline','');
-    rec.addEventListener('ended',()=>{if(recFor!==selected||!enabled)return;
+    rec.addEventListener('ended',()=>{if(filming||recFor!==selected||!enabled)return;
       const next=recordings[(recordings.indexOf(selected)+1)%recordings.length];selected=next;save();playRecording(next,0);});
     return rec;
   }
@@ -115,7 +116,7 @@ export function instrument(){
     schedule();
   }
   function wakeClock(){
-    if(document.hidden)return;
+    if(document.hidden||filming)return;
     if(!player&&enabled&&!(selected.recording&&rec&&!rec.paused))begin(selected);
     else if(player&&timer==null)schedule();
   }
@@ -195,7 +196,40 @@ export function instrument(){
     }
     for(const n of triad){partial(freq(n),.063,0,.24,1.5);partial(freq(n+12),.030,.12,.32,1.6);}
   }
-  return {unlock,note:tapNote,ring:(m,k)=>rawNote(m,k,0,.28),pad,reaction,swell,flush,ios,carols,recordings,credit,
+  function clipAudio(){
+    unlock();
+    const sink=ctx.createMediaStreamDestination(),level=master.gain;
+    const position=selected.recording?(rec?.currentTime||0):player?
+      ((ctx.currentTime-player.origin)/player.seconds)%selected.beats:0;
+    const wasMuted=muted;
+    filming=true;muted=false;audioSession();stop();master.connect(sink);
+    // Prime a previously disabled recording inside the original iOS tap.
+    if(selected.recording&&(!rec||rec.paused))playRecording(selected,0);
+    function start(){
+      const now=ctx.currentTime;
+      level.cancelScheduledValues(now);level.setValueAtTime(0,now);
+      level.linearRampToValueAtTime(.74,now+.6);level.setValueAtTime(.74,now+23);
+      level.linearRampToValueAtTime(0,now+25);
+      if(selected.recording){
+        playRecording(selected,0);
+        if(recGain){recGain.gain.cancelScheduledValues(now);recGain.gain.setValueAtTime(recLevels[volume],now);}
+      }else begin(selected,selected.chorusBeat);
+    }
+    function finish(){
+      master.disconnect(sink);stop();recTicket++;rec?.pause();
+      level.cancelScheduledValues(ctx.currentTime);level.setValueAtTime(0,ctx.currentTime);
+    }
+    function restore(){
+      filming=false;muted=wasMuted;
+      level.setTargetAtTime(muted?0:.74,ctx.currentTime,.04);
+      if(muted)sessionAudio?.pause();
+      if(!enabled)return;
+      if(selected.recording)playRecording(selected,position);
+      else begin(selected,Math.max(0,Math.floor(position)));
+    }
+    return {stream:sink.stream,start,finish,restore};
+  }
+  return {clipAudio,unlock,note:tapNote,ring:(m,k)=>rawNote(m,k,0,.28),pad,reaction,swell,flush,ios,carols,recordings,credit,
     get muted(){return muted;},get enabled(){return enabled;},get volume(){return volume;},get selected(){return selected;},
     get inChorus(){return !!player?.callback;},get recTime(){return rec&&!rec.paused?rec.currentTime:null;},get playing(){return !!player||!!(rec&&!rec.paused);},get beatSeconds(){return player?.seconds||60/(selected.tempo||(carols.find(c=>c.id===selected.carol)||defaultCarol).tempo);},
     get clock(){return ctx?.state==='running'?ctx.currentTime:performance.now()/1000;},

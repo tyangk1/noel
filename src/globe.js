@@ -59,12 +59,15 @@ export function makeGlobe(scene){
   }  let spin=0,fall=0,storm=0;
   return {starMap,warmth(value){moon.material.emissiveIntensity=.85+value*.8;halo.material.opacity=.6+.4*value;iceGeo.setDrawRange(0,Math.round(165+145*value));},
     storm(){storm=1;},night(on){frost.visible=!on;sky.uniforms.night.value=+on;stars.visible=heavens.visible=on;},
-    update(dt,t,glassAmount,camera){
+    update(dt,t,glassAmount,camera,clipTime){
       frost.material.uniforms.phase.value=t*2.9;uniform.strength.value=glassAmount;shell.visible=glassAmount>.004;table.visible=glassAmount>.01;
       dome.position.copy(camera.position);stars.position.copy(camera.position);
-      storm=Math.max(0,storm-dt*.19);spin+=dt*(.014+storm*.8);fall+=dt*(.023+storm*.12);
-      flakes.forEach(([r,a,y,s],i)=>{const angle=a+spin*(.6+s);positions[i*3]=Math.cos(angle)*r+.18*Math.sin(t*.57+i);positions[i*3+2]=Math.sin(angle)*r;
-        positions[i*3+1]=.25+((y-fall*s*2)%1+1)%1*(cy+Math.sqrt(radius**2-r*r)-.6);});
+      if(clipTime===undefined){
+        storm=Math.max(0,storm-dt*.19);spin+=dt*(.014+storm*.8);fall+=dt*(.023+storm*.12);
+      }
+      const snowAngle=clipTime===undefined?spin:clipTime*.018,snowFall=clipTime===undefined?fall:clipTime*.039;
+      flakes.forEach(([r,a,y,s],i)=>{const angle=a+snowAngle*(.6+s);positions[i*3]=Math.cos(angle)*r+.18*Math.sin(t*.57+i);positions[i*3+2]=Math.sin(angle)*r;
+        positions[i*3+1]=.25+((y-snowFall*s*2)%1+1)%1*(cy+Math.sqrt(radius**2-r*r)-.6);});
       iceGeo.attributes.position.needsUpdate=true;
     }};
 }

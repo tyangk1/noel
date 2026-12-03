@@ -29,34 +29,38 @@ export function performanceFor(app){
   let replay=null,replayStarted=false;
   function rebuild(){
     if(replayStarted)return;replayStarted=true;
-    const step=music.beatSeconds;
     const lastItem=Math.max(0,...sharedItems.filter(o=>family(o.kind)!=='toppers').map(o=>o.id));
     // Older links have no stroke ids. Place their strokes between the last bauble and the star.
     const ordered=[...sharedItems,...sharedStrokes].sort((a,b)=>(a.id||lastItem+.5)-(b.id||lastItem+.5));
-    const beats=Math.round(9/step),count=Math.max(1,ordered.length);
-    let extra=0;
-    const reserve=Math.min(beats*.42,ordered.filter(o=>o.points).length*1.5);
-    const events=ordered.map((o,i)=>{
-      const beat=Math.round((i*(beats-reserve)/count+extra)*4)/4;
-      if(o.points)extra+=reserve/sharedStrokes.length;
-      return {o,beat};
+    // Group adjacent ornaments into chords. Reserve a beat for each ribbon and the crown.
+    const groups=[];
+    for(const o of ordered){
+      const accent=o.points||family(o.kind)==='toppers',last=groups.at(-1);
+      if(!accent&&last&&!last.accent&&last.items.length<4)last.items.push(o);
+      else groups.push({accent,items:[o]});
+    }
+    const total=groups.reduce((n,g)=>n+(g.accent?2:1),0);
+    let offset=0;
+    const events=groups.flatMap(g=>{
+      const at=offset*5.25/total;offset+=g.accent?2:1;
+      return g.items.map((o,i)=>({o,at,quiet:i>0}));
     });
-    replay={events,start:music.nextBeat(),step,next:0,count:0,end:ordered.length?beats*step+1:1};
+    replay={events,start:performance.now()/1000,next:0,count:0,end:ordered.length?6.1:.6};
   }
   function endRebuild(){
     if(!replay)return;replay=null;editor.finishReplay(sharedStrokes);feedback.replay(null);start();
   }
   function rebuildFrame(){
     if(!replay)return;
-    const r=replay,age=music.clock-r.start;
-    while(r.next<r.events.length&&age>=r.events[r.next].beat*r.step){
-      const {o}=r.events[r.next++];
+    const r=replay,age=performance.now()/1000-r.start;
+    while(r.next<r.events.length&&age>=r.events[r.next].at){
+      const {o,quiet}=r.events[r.next++];
       if(o.points){
         editor.revealStroke(o);
         if(family(o.kind)==='lights'&&o.parent===square)feedback.lightUp();
         if(family(o.kind)==='garlands')feedback.garland();
       }else{
-        editor.drop(o);
+        editor.drop(o,0,quiet);
         if(o.parent===square&&family(o.kind)==='ornaments')feedback.replay(++r.count);
       }
     }
@@ -88,15 +92,16 @@ export function performanceFor(app){
     });
   }
   function cascade(){for(let i=0;i<3;i++)village.cascade(i);}
+  async function prepareSky(){return sky??=(await import('./finale-sky.js')).celebrationSky(scene,globe.starMap);}
   async function start(){
     if(finale||loading)return;
     loading=true;
-    try{sky??=(await import('./finale-sky.js')).celebrationSky(scene,globe.starMap);}
+    try{await prepareSky();}
     finally{loading=false;}
 
     stormQueue=[];completed=false;sky.reveal(-1);village.begin();village.open(false);setNight(true);app.lights(true);
     app.focusOn(square);editor.chase(true);
-    const length=play(square);
+    const songLength=play(square),length=viewing?14:songLength;
     finale={age:0,started:music.clock,length,parade:false,lights:0,wide:false,written:false};
     document.body.classList.add('performing');
   }
@@ -134,16 +139,16 @@ export function performanceFor(app){
       if(after>=0&&!f.parade){f.parade=true;village.wake(t);
         nav.focusOn(new T.Vector3(-1.5,sizes.hero*.36,.6),Math.max(sizes.hero*1.9,(plinthRadius+2.6)/(Math.tan(app.camera.fov*Math.PI/360)*app.camera.aspect)),{pitch:.31,yaw:.17,duration:2.1/speed});}
       while(f.lights<3&&after>=f.lights*.47)village.cascade(f.lights++);
-      if(f.age>=f.length*.68&&!f.wide){f.wide=true;nav.pullBack(5/speed);}
+      if(f.age>=f.length*.68&&!f.wide){f.wide=true;nav.pullBack(viewing?2.2:5/speed);}
       if(f.age>=f.length*.78){
         if(!f.written){f.written=true;music.swell();}
         sky.reveal(Math.min(1,(f.age-f.length*.78)/Math.max(1,f.length*.18)));
       }
-      if(f.age>=f.length+.35)finish();
+      if(f.age>=(viewing?f.length*(.78+.18/1.12):f.length+.35))finish();
     }
     if(stormQueue.length){stormAge+=dt;while(stormAge>=.035&&stormQueue.length){stormAge-=.035;sing(stormQueue.shift(),.25);}}
     sky?.update(t,app.camera);effects.update(dt);ribbon.update(t,music.inChorus||!!finale);feedback.update(dt,t);
   };
-  return {tree,eligible,play,start,rebuild,get rebuilding(){return !!replay;},skip:()=>replay?endRebuild():finish(true),storm,react,itemTap,feedback,get sky(){return sky;},burst:p=>effects.burst(p,true),
+  return {prepareSky,tree,eligible,play,start,rebuild,get rebuilding(){return !!replay;},skip:()=>replay?endRebuild():finish(true),storm,react,itemTap,feedback,get sky(){return sky;},burst:p=>effects.burst(p,true),
     get active(){return !!finale;},get age(){return finale?.age;},get completed(){return completed;},get playing(){return music.inChorus;}};
 }
